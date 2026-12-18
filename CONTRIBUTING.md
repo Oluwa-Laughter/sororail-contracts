@@ -117,6 +117,30 @@ New contract entry points should follow the same order every time so review can 
 
 This keeps stream, vesting, and escrow entry points aligned: membership first, authentication second, state-specific business rules third, and mutation last.
 
+### Adding an entry point checklist
+
+When adding a public contract function, check each affected artifact before
+opening the PR:
+
+- [ ] Implement the function and its authorization/state checks in
+      `contracts/<contract>/src/contract.rs`.
+- [ ] Add or update emitted events in `contracts/<contract>/src/events.rs`;
+      pin their topics in `tests/tests/event_topics.rs`, document them in
+      `docs/events.md`, and run `make check-event-docs`.
+- [ ] Add or update errors in `contracts/<contract>/src/errors.rs`; regenerate
+      `docs/ERRORS.md` with `make docs-errors` and verify it with
+      `make check-error-docs`.
+- [ ] If the public interface changed, regenerate
+      `contracts/<contract>/spec_snapshot.json` with
+      `make update-spec-snapshots` and verify it with
+      `make check-spec-snapshots`.
+- [ ] Review storage changes in `contracts/<contract>/src/storage.rs` and run
+      `make check-storage-footprint` (implemented by
+      `scripts/check_storage_footprint.sh`).
+- [ ] Add behavior and authorization tests in
+      `contracts/<contract>/src/test.rs` or the contract's existing test module;
+      add cross-contract coverage in `tests/tests/system.rs`. Run `make test`.
+
 ## Choosing an authorization pattern
 
 Reading the `contract.rs` files side by side, you will see two calling
