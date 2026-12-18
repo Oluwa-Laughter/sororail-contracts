@@ -115,6 +115,8 @@ impl Grant {
     /// a revoked grant).
     fn planned_vested(&self, at: u64) -> Result<i128, Error> {
         // Nothing before the cliff.
+        // Saturation cannot trigger: construction rejects schedules where
+        // `start + duration` overflows, and `cliff <= duration`.
         let cliff_at = self.start.saturating_add(self.cliff);
         if at < cliff_at {
             return Ok(0);

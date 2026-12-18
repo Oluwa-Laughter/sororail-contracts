@@ -1,5 +1,5 @@
 use soroban_sdk::{contract, contractimpl, token, Address, Env};
-use sororail_common::{auth, math, Error};
+use sororail_common::{auth, math, time, Error};
 
 use crate::{events, storage, types::Stream};
 
@@ -420,10 +420,7 @@ impl StreamContract {
 
         let seconds = u64::try_from(math::div(amount, stream.rate_per_second)?)
             .map_err(|_| Error::InvalidTimeRange)?;
-        stream.stop = stream
-            .stop
-            .checked_add(seconds)
-            .ok_or(Error::InvalidTimeRange)?;
+        stream.stop = time::end_of(stream.stop, seconds).map_err(|_| Error::InvalidTimeRange)?;
         stream.deposited = math::add(stream.deposited, amount)?;
         Ok(())
     }

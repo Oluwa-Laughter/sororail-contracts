@@ -1,5 +1,5 @@
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Vec};
-use sororail_common::{auth, math, Error};
+use sororail_common::{auth, math, time, Error};
 
 use crate::{
     events, storage,
@@ -63,7 +63,7 @@ impl VestingContract {
         if cliff > duration {
             return Err(Error::VestingCliffAfterEnd);
         }
-        if start.checked_add(duration).is_none() {
+        if time::end_of(start, duration).is_err() {
             return Err(Error::VestingScheduleOverflow);
         }
 

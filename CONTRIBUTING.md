@@ -79,6 +79,15 @@ new warning; fix the warning rather than suppress it.
 
 ## Rules that will fail review
 
+**Adding an `Error` variant** means editing these, in the same PR:
+
+- the enum in `contracts/common/src/errors.rs`, appended inside its range, with a doc comment;
+- `as_str` in the same file;
+- the `index` match and the `listed` array in `contracts/common/src/test.rs`, which the
+  `every_error_variant_is_listed_once_with_a_unique_name` test checks;
+- the ABI table in `error_discriminants_match_the_published_abi_table` (same file);
+- then `make docs-errors`, and commit the regenerated `docs/ERRORS.md`.
+
 **Never renumber or remove a released `Error` variant.** The integers are public
 ABI; clients decode failures by number. Append inside the contract's documented
 range in `contracts/common/src/errors.rs` and leave retired numbers burned.

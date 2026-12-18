@@ -542,3 +542,125 @@ mod storage_tests {
         });
     }
 }
+
+/// Every `Error` variant must be listed once, with a unique name (#592).
+///
+/// `index` is exhaustive with no wildcard: a new variant stops this module
+/// compiling until it gets an index here. The `listed` array must then gain it
+/// too, or the position check below fails. `as_str` is covered by the name check.
+#[test]
+fn every_error_variant_is_listed_once_with_a_unique_name() {
+    fn index(e: Error) -> usize {
+        match e {
+            Error::AlreadyInitialized => 0,
+            Error::NotInitialized => 1,
+            Error::Unauthorized => 2,
+            Error::InvalidAmount => 3,
+            Error::InvalidTimeRange => 4,
+            Error::Overflow => 5,
+            Error::Underflow => 6,
+            Error::DivisionByZero => 7,
+            Error::InvalidBasisPoints => 8,
+            Error::InvalidState => 9,
+            Error::DeadlineNotReached => 10,
+            Error::DeadlinePassed => 11,
+            Error::InsufficientBalance => 12,
+            Error::InvalidDuration => 13,
+            Error::IdenticalParties => 14,
+            Error::EscrowNotFundable => 15,
+            Error::EscrowNotFunded => 16,
+            Error::EscrowClosed => 17,
+            Error::EscrowNoArbiter => 18,
+            Error::EscrowNotDisputed => 19,
+            Error::EscrowAlreadyDisputed => 20,
+            Error::EscrowNotCancellable => 21,
+            Error::EscrowArbiterNotNeutral => 22,
+            Error::EscrowNoDisputeTimeout => 23,
+            Error::EscrowDisputeTimeoutNotReached => 24,
+            Error::EscrowBalanceMismatch => 25,
+            Error::StreamNotFound => 26,
+            Error::StreamCancelled => 27,
+            Error::StreamNotCancellable => 28,
+            Error::StreamInsufficientAccrued => 29,
+            Error::StreamNotExtendable => 30,
+            Error::VestingNotFound => 31,
+            Error::VestingCliffNotReached => 32,
+            Error::VestingNotRevocable => 33,
+            Error::VestingRevoked => 34,
+            Error::VestingCliffAfterEnd => 35,
+            Error::VestingNothingToClaim => 36,
+            Error::VestingScheduleOverflow => 37,
+            Error::VestingTooManyCheckpoints => 38,
+            Error::RecurringNotFound => 39,
+            Error::RecurringCancelled => 40,
+            Error::RecurringPeriodNotElapsed => 41,
+            Error::RecurringExhausted => 42,
+            Error::RecurringPaused => 43,
+            Error::RecurringNotPaused => 44,
+            Error::RecurringInsufficientAllowance => 45,
+            Error::BatchEmpty => 46,
+            Error::BatchTooLarge => 47,
+            Error::BatchRecipientIsContract => 48,
+        }
+    }
+
+    let listed: &[Error] = &[
+        Error::AlreadyInitialized,
+        Error::NotInitialized,
+        Error::Unauthorized,
+        Error::InvalidAmount,
+        Error::InvalidTimeRange,
+        Error::Overflow,
+        Error::Underflow,
+        Error::DivisionByZero,
+        Error::InvalidBasisPoints,
+        Error::InvalidState,
+        Error::DeadlineNotReached,
+        Error::DeadlinePassed,
+        Error::InsufficientBalance,
+        Error::InvalidDuration,
+        Error::IdenticalParties,
+        Error::EscrowNotFundable,
+        Error::EscrowNotFunded,
+        Error::EscrowClosed,
+        Error::EscrowNoArbiter,
+        Error::EscrowNotDisputed,
+        Error::EscrowAlreadyDisputed,
+        Error::EscrowNotCancellable,
+        Error::EscrowArbiterNotNeutral,
+        Error::EscrowNoDisputeTimeout,
+        Error::EscrowDisputeTimeoutNotReached,
+        Error::EscrowBalanceMismatch,
+        Error::StreamNotFound,
+        Error::StreamCancelled,
+        Error::StreamNotCancellable,
+        Error::StreamInsufficientAccrued,
+        Error::StreamNotExtendable,
+        Error::VestingNotFound,
+        Error::VestingCliffNotReached,
+        Error::VestingNotRevocable,
+        Error::VestingRevoked,
+        Error::VestingCliffAfterEnd,
+        Error::VestingNothingToClaim,
+        Error::VestingScheduleOverflow,
+        Error::VestingTooManyCheckpoints,
+        Error::RecurringNotFound,
+        Error::RecurringCancelled,
+        Error::RecurringPeriodNotElapsed,
+        Error::RecurringExhausted,
+        Error::RecurringPaused,
+        Error::RecurringNotPaused,
+        Error::RecurringInsufficientAllowance,
+        Error::BatchEmpty,
+        Error::BatchTooLarge,
+        Error::BatchRecipientIsContract,
+    ];
+    for (i, e) in listed.iter().enumerate() {
+        assert_eq!(index(*e), i, "{e:?} is listed at the wrong position");
+    }
+
+    let mut names: Vec<&str> = listed.iter().map(|e| e.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), listed.len(), "two Error variants share a name");
+}

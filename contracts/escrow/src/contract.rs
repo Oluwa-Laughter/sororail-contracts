@@ -1,5 +1,5 @@
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env};
-use sororail_common::{auth, math, Error};
+use sororail_common::{auth, math, time, Error};
 
 use crate::{
     events, storage,
@@ -367,7 +367,7 @@ impl EscrowContract {
     /// the TTL.
     pub fn time_to_deadline(env: Env) -> Result<u64, Error> {
         let escrow = storage::load_view(&env)?;
-        Ok(escrow.deadline.saturating_sub(env.ledger().timestamp()))
+        Ok(time::elapsed(env.ledger().timestamp(), escrow.deadline))
     }
 
     /// Whether the escrow deadline has passed at the current ledger time.
