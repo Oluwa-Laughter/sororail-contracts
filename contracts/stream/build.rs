@@ -1,3 +1,4 @@
+// Expose the repository commit as SORORAIL_GIT_COMMIT at compile time.
 fn main() {
     println!("cargo:rerun-if-changed=../../.git/HEAD");
     println!("cargo:rerun-if-env-changed=SORORAIL_GIT_COMMIT");
