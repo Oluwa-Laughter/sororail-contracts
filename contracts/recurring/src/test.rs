@@ -1291,6 +1291,101 @@ fn authorize_uncapped_needs_one_period_of_allowance() {
     );
 }
 
+/// Issue #552: the `authorize` allowance check is exact. Each boundary of
+/// `amount * cap` (capped) or one period (open-ended) asserts its specific
+/// outcome: exactly-enough succeeds, one unit short fails with
+/// `RecurringInsufficientAllowance`, and an overflowing product fails with
+/// `Overflow` before the allowance is read.
+#[test]
+fn authorize_allowance_boundaries_for_capped_and_open_ended_plans() {
+    let te = TestEnv::at(START);
+    let payer = te.make_address();
+    let payee = te.make_address();
+    let token_address = te.register_token();
+    te.mint(&token_address, &payer, MINT);
+    let env = te.env().clone();
+    let token = TokenClient::new(&env, &token_address);
+    let expiry = env.ledger().sequence() + 100_000;
+
+    // Capped, exactly-enough: allowance == amount * cap.
+    let capped_exact =
+        RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &capped_exact.address, &(AMOUNT * 3), &expiry);
+    capped_exact.authorize(
+        &payer,
+        &payee,
+        &token_address,
+        &AMOUNT,
+        &PERIOD,
+        &Some(3),
+        &None,
+    );
+
+    // Capped, one-short: allowance == amount * cap - 1.
+    let capped_short =
+        RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &capped_short.address, &(AMOUNT * 3 - 1), &expiry);
+    assert_eq!(
+        capped_short.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &AMOUNT,
+            &PERIOD,
+            &Some(3),
+            &None
+        ),
+        Err(Ok(Error::RecurringInsufficientAllowance))
+    );
+
+    // Capped, overflow: amount * cap exceeds i128, so `authorize` fails with
+    // `Overflow` before the allowance is read.
+    let capped_overflow =
+        RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &capped_overflow.address, &MINT, &expiry);
+    assert_eq!(
+        capped_overflow.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &i128::MAX,
+            &PERIOD,
+            &Some(2),
+            &None
+        ),
+        Err(Ok(Error::Overflow))
+    );
+
+    // Open-ended, exactly-enough: allowance == one period.
+    let open_exact = RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &open_exact.address, &AMOUNT, &expiry);
+    open_exact.authorize(
+        &payer,
+        &payee,
+        &token_address,
+        &AMOUNT,
+        &PERIOD,
+        &None,
+        &None,
+    );
+
+    // Open-ended, one-short: allowance == one period - 1.
+    let open_short = RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &open_short.address, &(AMOUNT - 1), &expiry);
+    assert_eq!(
+        open_short.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &AMOUNT,
+            &PERIOD,
+            &None,
+            &None
+        ),
+        Err(Ok(Error::RecurringInsufficientAllowance))
+    );
+}
+
 #[test]
 fn the_allowance_can_still_shrink_after_authorize() {
     let f = Fixture::new(None);
