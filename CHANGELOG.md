@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `batch_payout`: a proptest for `execute_weighted` conservation over random positive share sets and totals (#537); budget tests that record the measured cost of `execute_weighted` and `execute_many_tokens` (40 distinct tokens) at `MAX_RECIPIENTS` under the Mainnet invocation limits. Both fit, so the cap is unchanged (#538). The crate README gains a comparison table of every execute and preview entry point: arguments, dust handling, memo and limits (#539).
 - `stream::streamed_so_far()` and `stream::time_remaining()` expose the existing
   pure helpers as contract views backed by `load_view` (#570). `time_remaining`
   before `start` is `stop - at`, so it includes the waiting period before
