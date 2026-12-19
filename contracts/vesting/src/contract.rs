@@ -105,6 +105,51 @@ impl VestingContract {
         Ok(())
     }
 
+    /// Adds funds to a live grant, raising `total` on the same schedule.
+    ///
+    /// Only the grantor may do this, and a revoked grant is rejected: after
+    /// revocation the schedule is frozen and the unvested remainder has
+    /// already been returned, so there is no curve left to raise.
+    ///
+    /// `start`, `cliff` and `duration` are untouched. Because every vested
+    /// figure is `total * elapsed / duration` (clamped to the schedule),
+    /// raising `total` scales the whole curve: `vested_amount` at any past or
+    /// present timestamp is recomputed from the new total, so already-vested
+    /// but unclaimed amounts grow in step with the increase. Amounts the
+    /// beneficiary has already claimed are absolute and stay claimed; the
+    /// extra tokens simply become additional claimable balance as the
+    /// (unchanged) schedule continues. Once the schedule has ended the whole
+    /// increase is vested immediately; before the cliff nothing is vested, so
+    /// the raise only takes effect at the cliff.
+    ///
+    /// Conservation holds across the call: the new tokens arrive with the
+    /// raise, so `claimed + returned + remaining == total` still holds with
+    /// the new `total`.
+    pub fn increase(env: Env, amount: i128) -> Result<(), Error> {
+        let mut grant = storage::load(&env)?;
+        if grant.is_revoked() {
+            return Err(Error::VestingRevoked);
+        }
+        math::require_positive(amount)?;
+        grant.grantor.require_auth();
+
+        grant.total = math::add(grant.total, amount)?;
+        storage::save(&env, &grant);
+
+        token::TokenClient::new(&env, &grant.token).transfer(
+            &grant.grantor,
+            env.current_contract_address(),
+            &amount,
+        );
+        events::Increased {
+            grantor: grant.grantor.clone(),
+            amount,
+            new_total: grant.total,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     /// Transfers vested-but-unclaimed tokens to the beneficiary.
     ///
     /// Returns the amount claimed. Remains available after revocation: a

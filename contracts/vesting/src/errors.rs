@@ -9,14 +9,14 @@
 //! | [`Error::AlreadyInitialized`] | `create` on an initialized instance |
 //! | [`Error::NotInitialized`] | any entry point before `create` |
 //! | [`Error::IdenticalParties`] | `create` with `grantor == beneficiary`; `transfer_beneficiary` to the current beneficiary or the grantor |
-//! | [`Error::InvalidAmount`] | `create` with a non-positive total |
+//! | [`Error::InvalidAmount`] | `create` with a non-positive total; `increase` with a non-positive amount |
 //! | [`Error::InvalidDuration`] | `create` with a zero duration |
 //! | [`Error::Overflow`] | proportional vesting math exceeding `i128` |
 //! | [`Error::VestingCliffAfterEnd`] | `create` with `cliff > duration` |
 //! | [`Error::VestingCliffNotReached`] | `claim` before `start + cliff` |
 //! | [`Error::VestingNothingToClaim`] | `claim` with nothing vested-but-unclaimed |
 //! | [`Error::VestingNotRevocable`] | `revoke` on a grant created with `revocable = false` |
-//! | [`Error::VestingRevoked`] | `revoke` on an already-revoked grant; `transfer_beneficiary` on a revoked grant |
+//! | [`Error::VestingRevoked`] | `revoke` on an already-revoked grant; `transfer_beneficiary` or `increase` on a revoked grant |
 //! | [`Error::VestingScheduleOverflow`] | `create` with a `start + duration` past `u64::MAX` |
 //! | [`Error::VestingTooManyCheckpoints`] | a schedule builder push would exceed [`crate::types::MAX_CHECKPOINTS`]; not reachable from the fixed start/cliff/end shape, which never reports more than three corners |
 //!

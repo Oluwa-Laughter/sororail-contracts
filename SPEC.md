@@ -178,13 +178,14 @@ Scheduled release against a schedule, with a cliff.
 
 - `create(grantor, beneficiary, token, total, start, cliff, duration, revocable: bool)`
 - `claim()` — beneficiary withdraws vested-but-unclaimed
+- `increase(amount)` — grantor adds funds to a live grant, raising `total` on the same schedule. Already-claimed amounts are absolute; already-vested-but-unclaimed amounts scale with the raise. Rejected on a revoked grant.
 - `revoke()` — grantor reclaims unvested; vested portion stays claimable
 - `vested_amount(at: u64)` — pure view, testable in isolation
 - `schedule()` — the schedule as a list of `Checkpoint { at, vested }` corners: start, cliff, and end (cliff and end collapse when they coincide). Linear between consecutive checkpoints. At most `MAX_CHECKPOINTS` (`3`) are returned; a schedule that would need more is rejected with `VestingTooManyCheckpoints`. Reports the schedule as created, so it is unaffected by revocation.
 - `create` rejects `grantor == beneficiary` with `IdenticalParties` before any funds move.
 - Linear vesting after cliff. Nothing claimable before cliff. Fully vested at `start + duration`.
 - `cliff` and `duration` are spans in seconds from `start`, not absolute timestamps. `cliff == duration` is a legal all-or-nothing unlock.
-- Grants are immutable once created — no `top_up` or `extend` like `stream` provides. Issue a new grant for additional allocations.
+- The schedule spans (`start`, `cliff`, `duration`) are fixed at `create`. `increase` may raise `total` on that schedule; there is no `extend`.
 
 #### `recurring`
 
@@ -243,7 +244,7 @@ The rule is set by how many parties may call an entry point:
 | -------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | `escrow`       | `init`, `fund`, `cancel` (depositor); `resolve` (arbiter)     | `release`, `refund` (depositor or arbiter); `dispute`, `resolve_timeout` (depositor or beneficiary) |
 | `stream`       | `withdraw` (recipient); `cancel`, `top_up`, `extend` (sender) | —                                                                                |
-| `vesting`      | `claim` (beneficiary); `revoke` (grantor)                     | —                                                                                |
+| `vesting`      | `claim` (beneficiary); `revoke`, `increase` (grantor)           | —                                                                                |
 | `recurring`    | `authorize` (payer); `charge` (payee)                         | `cancel` (payer or payee)                                                        |
 | `batch_payout` | `execute`, `execute_equal` (funder)                           | —                                                                                |
 
@@ -276,6 +277,7 @@ Every public function, and which address(es) may call it. "—" means the functi
 | `stream`       | `balance_of`, `remaining`, `has_ended`, `bump`, `get` | —                                  |
 | `vesting`      | `create`                | grantor                                                         |
 | `vesting`      | `claim`                 | beneficiary                                                     |
+| `vesting`      | `increase`              | grantor                                                         |
 | `vesting`      | `revoke`                | grantor                                                         |
 | `vesting`      | `vested_amount`, `claimable`, `schedule`, `remaining`, `bump`, `get` | —                      |
 | `recurring`    | `authorize`             | payer                                                           |
