@@ -30,3 +30,10 @@ path = "fuzz_targets/fuzz_split_bps.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "fuzz_vested_amount"
+path = "fuzz_targets/fuzz_vested_amount.rs"
+test = false
+doc = false
+bench = false
