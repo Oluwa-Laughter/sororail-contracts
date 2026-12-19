@@ -245,6 +245,13 @@ impl Grant {
 
     /// Percentage of total vested as of `at`, in basis points (0-10000).
     /// Rounds down using `math::mul_div`.
+    ///
+    /// Reports against the grant's original `total`, which is frozen at
+    /// creation and never adjusted -- including after revocation. Revocation
+    /// freezes the numerator ([`Self::vested_amount`] stops at `revoked_at`)
+    /// but the unvested remainder went back to the grantor, so the percentage
+    /// freezes below 10_000 and never reaches it unless the grant was fully
+    /// vested at the revocation.
     pub fn percent_vested_bps(&self, at: u64) -> Result<i128, Error> {
         let vested = self.vested_amount(at)?;
         math::mul_div(vested, 10_000, self.total)

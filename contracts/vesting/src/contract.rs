@@ -241,6 +241,10 @@ impl VestingContract {
     }
 
     /// Percentage of total vested as of `at`, in basis points (0-10000). Pure view.
+    ///
+    /// Relative to the grant's original `total`, which is frozen at creation
+    /// and not adjusted for revocation, so a revoked grant freezes below
+    /// 10_000. See [`Grant::percent_vested_bps`](crate::types::Grant::percent_vested_bps).
     pub fn percent_vested_bps(env: Env, at: u64) -> Result<i128, Error> {
         storage::load_view(&env)?.percent_vested_bps(at)
     }

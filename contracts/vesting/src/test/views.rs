@@ -205,6 +205,26 @@ fn next_unlock_at_returns_none_for_revoked_grants() {
     assert_eq!(f.client.next_unlock_at(&(START + DURATION + 1)), None);
 }
 
+// issue #558: percent_vested_bps against the frozen total after revocation
+
+// ------------------------------------------------------- issue #558: percent_vested_bps against the frozen total after revocation
+
+#[test]
+fn percent_vested_bps_stays_relative_to_total_after_revocation() {
+    let f = Fixture::new(true);
+    f.at(START + 300);
+    f.client.revoke();
+    // 30% of the original total was vested at the revocation. The
+    // denominator stays that original total, so the percentage freezes at
+    // 3_000 bps and never reaches 10_000 -- even long past the end.
+    assert_eq!(f.client.percent_vested_bps(&(START + 300)), 3_000);
+    f.at(START + DURATION + 5_000);
+    assert_eq!(
+        f.client.percent_vested_bps(&(START + DURATION + 5_000)),
+        3_000
+    );
+}
+
 #[test]
 fn parties_and_revocation_views_are_read_only() {
     let f = Fixture::new(true);
