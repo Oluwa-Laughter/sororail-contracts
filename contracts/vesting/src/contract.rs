@@ -119,11 +119,17 @@ impl VestingContract {
 
     /// Transfers a specific amount of vested-but-unclaimed tokens to the beneficiary.
     ///
-    /// Returns the amount claimed. Rejects zero, negative amounts, or amounts
-    /// exceeding what is claimable.
+    /// Returns the amount claimed.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::InvalidAmount`] when `amount` is zero or negative.
+    /// - [`Error::InsufficientBalance`] when `amount` exceeds the claimable
+    ///   balance while something is claimable.
+    /// - [`Error::VestingNothingToClaim`] when nothing is vested-but-unclaimed.
     pub fn claim_amount(env: Env, amount: i128) -> Result<i128, Error> {
         if amount <= 0 {
-            return Err(Error::VestingNothingToClaim);
+            return Err(Error::InvalidAmount);
         }
         Self::claim_internal(&env, Some(amount), None)
     }
@@ -314,7 +320,7 @@ impl VestingContract {
         let amount = match amount_opt {
             Some(amt) => {
                 if amt > claimable {
-                    return Err(Error::VestingNothingToClaim);
+                    return Err(Error::InsufficientBalance);
                 }
                 amt
             }

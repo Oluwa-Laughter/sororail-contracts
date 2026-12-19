@@ -931,6 +931,30 @@ fn in_flight_period_uses_old_amount_after_update() {
     assert_eq!(f.token.balance(&f.payee), AMOUNT + new_amount);
 }
 
+/// Issue #551: several `update_amount` calls before the next charge leave
+/// only the latest value pending. The in-flight period still charges the
+/// original amount; the charge after that uses the latest update, never an
+/// intermediate one.
+#[test]
+fn several_update_amount_calls_before_a_charge_leave_only_the_latest_pending() {
+    let f = Fixture::new(None);
+    f.client.update_amount(&(AMOUNT * 2));
+    f.client.update_amount(&(AMOUNT * 5));
+    assert_eq!(f.client.get().pending_amount_per_period, Some(AMOUNT * 5));
+
+    // First charge: the in-flight period, at the original amount.
+    f.at(START + PERIOD);
+    assert_eq!(f.client.charge(), AMOUNT);
+    assert_eq!(f.token.balance(&f.payee), AMOUNT);
+
+    // Second charge: the latest update (5x), not the intermediate one (2x).
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.charge(), AMOUNT * 5);
+    assert_eq!(f.token.balance(&f.payee), AMOUNT + AMOUNT * 5);
+    assert_eq!(f.client.get().pending_amount_per_period, None);
+    assert_eq!(f.client.get().amount_per_period, AMOUNT * 5);
+}
+
 #[test]
 fn update_amount_emits_event_with_old_and_new_values() {
     let f = Fixture::new(None);
@@ -1174,6 +1198,42 @@ fn a_paused_authorization_can_still_be_cancelled() {
     assert!(f.client.get().cancelled);
 }
 
+/// Issue #553: the timeline in the README's "Pause, expiry and caps" section.
+/// Pausing shifts `next_chargeable_at` by the paused length but leaves
+/// `valid_until` untouched, so the payee loses the cap slots that the shift
+/// pushes past the expiry.
+#[test]
+fn pause_shifts_the_schedule_but_not_valid_until() {
+    // day 105 out of a 30-day period: room for 3 charges without a pause.
+    let valid_until = START + PERIOD * 3 + PERIOD / 2;
+    let f = Fixture::with_valid_until(Some(3), Some(valid_until));
+
+    // Pause from day 10 to day 70 (60 days paused).
+    f.at(START + PERIOD / 3);
+    f.client.pause();
+    f.at(START + PERIOD / 3 + PERIOD * 2);
+    f.client.resume();
+
+    // Schedule slid a full 60 days; the expiry did not move.
+    assert_eq!(f.client.next_chargeable_at(), START + PERIOD * 3);
+    assert_eq!(f.client.get().valid_until, Some(valid_until));
+
+    // day 90: the only charge that still fits before the expiry.
+    f.at(START + PERIOD * 3);
+    assert_eq!(f.client.charge(), AMOUNT);
+    assert_eq!(f.client.charges_made(), 1);
+    assert_eq!(f.client.charges_remaining(), Some(2));
+
+    // day 120 would be the next slot, but valid_until is day 105.
+    f.at(START + PERIOD * 4);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    assert_eq!(f.token.balance(&f.payee), AMOUNT);
+
+    // The two remaining cap slots are lost, not carried past the expiry.
+    assert_eq!(f.client.charges_made(), 1);
+    assert_eq!(f.client.charges_remaining(), Some(2));
+}
+
 // ---- allowance sanity check on authorize ----
 
 #[test]
@@ -1264,6 +1324,101 @@ fn authorize_uncapped_needs_one_period_of_allowance() {
         &PERIOD,
         &None,
         &None,
+    );
+}
+
+/// Issue #552: the `authorize` allowance check is exact. Each boundary of
+/// `amount * cap` (capped) or one period (open-ended) asserts its specific
+/// outcome: exactly-enough succeeds, one unit short fails with
+/// `RecurringInsufficientAllowance`, and an overflowing product fails with
+/// `Overflow` before the allowance is read.
+#[test]
+fn authorize_allowance_boundaries_for_capped_and_open_ended_plans() {
+    let te = TestEnv::at(START);
+    let payer = te.make_address();
+    let payee = te.make_address();
+    let token_address = te.register_token();
+    te.mint(&token_address, &payer, MINT);
+    let env = te.env().clone();
+    let token = TokenClient::new(&env, &token_address);
+    let expiry = env.ledger().sequence() + 100_000;
+
+    // Capped, exactly-enough: allowance == amount * cap.
+    let capped_exact =
+        RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &capped_exact.address, &(AMOUNT * 3), &expiry);
+    capped_exact.authorize(
+        &payer,
+        &payee,
+        &token_address,
+        &AMOUNT,
+        &PERIOD,
+        &Some(3),
+        &None,
+    );
+
+    // Capped, one-short: allowance == amount * cap - 1.
+    let capped_short =
+        RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &capped_short.address, &(AMOUNT * 3 - 1), &expiry);
+    assert_eq!(
+        capped_short.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &AMOUNT,
+            &PERIOD,
+            &Some(3),
+            &None
+        ),
+        Err(Ok(Error::RecurringInsufficientAllowance))
+    );
+
+    // Capped, overflow: amount * cap exceeds i128, so `authorize` fails with
+    // `Overflow` before the allowance is read.
+    let capped_overflow =
+        RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &capped_overflow.address, &MINT, &expiry);
+    assert_eq!(
+        capped_overflow.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &i128::MAX,
+            &PERIOD,
+            &Some(2),
+            &None
+        ),
+        Err(Ok(Error::Overflow))
+    );
+
+    // Open-ended, exactly-enough: allowance == one period.
+    let open_exact = RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &open_exact.address, &AMOUNT, &expiry);
+    open_exact.authorize(
+        &payer,
+        &payee,
+        &token_address,
+        &AMOUNT,
+        &PERIOD,
+        &None,
+        &None,
+    );
+
+    // Open-ended, one-short: allowance == one period - 1.
+    let open_short = RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    token.approve(&payer, &open_short.address, &(AMOUNT - 1), &expiry);
+    assert_eq!(
+        open_short.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &AMOUNT,
+            &PERIOD,
+            &None,
+            &None
+        ),
+        Err(Ok(Error::RecurringInsufficientAllowance))
     );
 }
 
