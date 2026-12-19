@@ -106,6 +106,7 @@ mod conservation_properties {
     enum Op {
         Advance(u64),
         Claim,
+        ClaimAmount(i128),
         Revoke,
     }
 
@@ -114,8 +115,9 @@ mod conservation_properties {
 
         /// The vesting conservation invariant
         /// `claimed + returned + remaining == total` holds after every call of
-        /// an arbitrary sequence of claim / revoke calls, and the contract's
-        /// real token balance always equals `remaining`.
+        /// an arbitrary sequence of claim / claim_amount / revoke calls, the
+        /// contract's real token balance always equals `remaining`, and
+        /// `claimed` never exceeds what has vested.
         #[test]
         fn conservation_holds_after_any_call_sequence(
             total in 1i128..=1_000_000_000,
@@ -124,6 +126,7 @@ mod conservation_properties {
             ops in proptest::collection::vec(prop_oneof![
                 (1u64..=500).prop_map(Op::Advance),
                 Just(Op::Claim),
+                (-1_000_000i128..=2_000_000).prop_map(Op::ClaimAmount),
                 Just(Op::Revoke),
             ], 1..=24),
         ) {
@@ -155,6 +158,9 @@ mod conservation_properties {
                     Op::Claim => {
                         let _ = client.try_claim();
                     }
+                    Op::ClaimAmount(amount) => {
+                        let _ = client.try_claim_amount(&amount);
+                    }
                     Op::Revoke => {
                         let _ = client.try_revoke();
                     }
@@ -162,9 +168,17 @@ mod conservation_properties {
 
                 let g = client.get();
                 let remaining = client.remaining();
+                let now = env.ledger().timestamp();
+                let vested = g
+                    .vested_amount(now)
+                    .expect("vested_amount must not error");
                 prop_assert!(
                     g.claimed >= 0 && g.returned >= 0 && remaining >= 0,
                     "negative component after {:?}: {:?}", op, g
+                );
+                prop_assert!(
+                    g.claimed <= vested,
+                    "claimed {} exceeded vested {} after {:?}: {:?}", g.claimed, vested, op, g
                 );
                 prop_assert_eq!(
                     g.claimed + g.returned + remaining,
@@ -174,7 +188,7 @@ mod conservation_properties {
                 prop_assert_eq!(
                     token.balance(&client.address),
                     remaining,
-                    "held balance diverged after {:?}: {:?}", op, g
+                    "held balance diverged from remaining after {:?}: {:?}", op, g
                 );
             }
         }

@@ -39,21 +39,14 @@ impl StreamContract {
         stop: u64,
         cancellable: bool,
     ) -> Result<(), Error> {
-        if storage::is_initialized(&env) {
-            return Err(Error::AlreadyInitialized);
-        }
-        auth::require_distinct(&sender, &recipient)?;
-        // A stream that pays in its own address would fail confusingly at the
-        // first transfer (#395). Same variant as `withdraw_to` naming this
-        // contract: the contract itself may not take part in its own flow.
-        auth::require_distinct(&token, &env.current_contract_address())?;
-        math::require_positive(rate_per_second)?;
-        if stop <= start {
-            return Err(Error::InvalidTimeRange);
-        }
-        let deposited = math::mul(
+        let deposited = Self::required_deposit(
+            &env,
+            &sender,
+            &recipient,
+            &token,
             rate_per_second,
-            math::sub(i128::from(stop), i128::from(start))?,
+            start,
+            stop,
         )?;
 
         sender.require_auth();
@@ -92,7 +85,8 @@ impl StreamContract {
 
     /// Previews the upfront deposit without authorization, token movement,
     /// state writes or emitted events. Uses exactly the validation applied by
-    /// `create`, including the check for an existing stream and overflow.
+    /// `create`, including the check for an existing stream, the token check
+    /// and overflow.
     ///
     /// The token address and cancellation flag do not change the deposit,
     /// but remain positional arguments to mirror `create`'s public ABI.
@@ -107,8 +101,8 @@ impl StreamContract {
         stop: u64,
         cancellable: bool,
     ) -> Result<i128, Error> {
-        let _ = (token, cancellable);
-        Self::required_deposit(&env, &sender, &recipient, rate_per_second, start, stop)
+        let _ = cancellable;
+        Self::required_deposit(&env, &sender, &recipient, &token, rate_per_second, start, stop)
     }
 
     /// Withdraws accrued funds to the recipient.
@@ -324,9 +318,10 @@ impl StreamContract {
     /// Transfers the stream to a new recipient, allowing the stream to be handed
     /// to a different address. Only the current recipient may do this.
     ///
-    /// The new recipient must be different from the current recipient, but can
-    /// be the same as the sender. This allows the stream's funds to revert to
-    /// the sender by explicit handoff (not just by cancellation).
+    /// The new recipient must differ from the current recipient, the sender
+    /// and this contract: handing a stream to its own sender would collapse
+    /// both roles into one address, and naming this contract would strand
+    /// funds in the stream ([`Error::IdenticalParties`]).
     ///
     /// Any accrued but unwithdrawn amount remains the property of the current
     /// (original) recipient and must be withdrawn before the transfer.
@@ -338,6 +333,8 @@ impl StreamContract {
         stream.recipient.require_auth();
 
         auth::require_distinct(&new_recipient, &stream.recipient)?;
+        auth::require_distinct(&new_recipient, &stream.sender)?;
+        auth::require_distinct(&new_recipient, &env.current_contract_address())?;
 
         let withdrawn = stream.withdrawn;
         let available = stream.available_at(env.ledger().timestamp())?;
@@ -365,6 +362,7 @@ impl StreamContract {
         env: &Env,
         sender: &Address,
         recipient: &Address,
+        token: &Address,
         rate_per_second: i128,
         start: u64,
         stop: u64,
@@ -375,6 +373,10 @@ impl StreamContract {
         if sender == recipient {
             return Err(Error::IdenticalParties);
         }
+        // A stream that pays in its own address would fail confusingly at the
+        // first transfer (#395). Same variant as `withdraw_to` naming this
+        // contract: the contract itself may not take part in its own flow.
+        auth::require_distinct(token, &env.current_contract_address())?;
         math::require_positive(rate_per_second)?;
         if stop <= start {
             return Err(Error::InvalidTimeRange);
