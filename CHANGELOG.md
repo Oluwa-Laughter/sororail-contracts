@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `Stream::rate_per_second_scaled` and `Stream::rate_scale`. No entry point ever
+  set them, so the fixed-point accrual branch was unreachable. The rate is the
+  single integer `rate_per_second`; see the decision note in SPEC.md (#569).
+
 ### Added
 
 - `escrow::dispute_unlocks_at()` returns the earliest time a `Disputed` escrow can be refunded without the arbiter: the sooner of `deadline + DISPUTE_GRACE_PERIOD_SECONDS` and, when configured, `disputed_at + dispute_timeout`. `None` in any other state (#582).
