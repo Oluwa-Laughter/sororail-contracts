@@ -1955,6 +1955,7 @@ dependencies = [
 name = "sororail-recurring"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "soroban-sdk",
  "sororail-common",
 ]

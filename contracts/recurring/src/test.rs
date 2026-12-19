@@ -1433,3 +1433,113 @@ fn parties_view_returns_payer_then_payee_without_extending_ttl() {
     assert_eq!(after, before);
 }
 
+// ------------------------------------------- pause/resume schedule properties
+
+mod pause_resume_properties {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// One step of a random pause / resume / charge schedule. Rejected calls
+    /// are included on purpose: a refusal must leave the schedule untouched,
+    /// just as a success must keep the invariants below.
+    #[derive(Clone, Copy, Debug)]
+    enum Op {
+        Advance(u64),
+        Pause,
+        Resume,
+        Charge,
+        ChargeUpTo(u32),
+    }
+
+    fn op_strategy() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            (1u64..=PERIOD).prop_map(Op::Advance),
+            Just(Op::Pause),
+            Just(Op::Resume),
+            Just(Op::Charge),
+            (1u32..=3).prop_map(Op::ChargeUpTo),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        /// Across arbitrary pause / resume / charge sequences `next_chargeable_at`
+        /// never moves backwards, and paused time is never chargeable: a charge
+        /// attempted while paused fails with `RecurringPaused` without moving
+        /// funds, and `resume` shifts the schedule later by exactly the pause
+        /// length so the paused span never falls inside a billed period.
+        #[test]
+        fn pause_resume_schedules_stay_monotone_and_unbilled(
+            ops in proptest::collection::vec(op_strategy(), 1..=16),
+        ) {
+            let f = Fixture::new(None);
+            let mut now = START;
+
+            for op in ops {
+                let before_next = f.client.next_chargeable_at();
+                let before_total = f.client.total_charged();
+                let auth = f.client.get();
+
+                match op {
+                    Op::Advance(delta) => {
+                        now += delta;
+                        f.at(now);
+                    }
+                    Op::Pause => {
+                        let _ = f.client.try_pause();
+                    }
+                    Op::Resume => {
+                        let r = f.client.try_resume();
+                        if let (Some(paused_at), false) = (auth.paused_at, auth.cancelled) {
+                            prop_assert!(r.is_ok(), "resume failed on a paused auth: {:?}", r);
+                            prop_assert_eq!(
+                                f.client.next_chargeable_at(),
+                                before_next + (now - paused_at),
+                                "resume must shift the schedule by the paused duration"
+                            );
+                        }
+                    }
+                    Op::Charge => {
+                        let r = f.client.try_charge();
+                        if auth.paused_at.is_some() && !auth.cancelled {
+                            prop_assert_eq!(
+                                r,
+                                Err(Ok(Error::RecurringPaused)),
+                                "charge must fail while paused"
+                            );
+                            prop_assert_eq!(
+                                f.client.total_charged(),
+                                before_total,
+                                "paused time must not be chargeable"
+                            );
+                        }
+                    }
+                    Op::ChargeUpTo(n) => {
+                        let r = f.client.try_charge_up_to(&n);
+                        if auth.paused_at.is_some() && !auth.cancelled {
+                            prop_assert_eq!(
+                                r,
+                                Err(Ok(Error::RecurringPaused)),
+                                "charge_up_to must fail while paused"
+                            );
+                            prop_assert_eq!(
+                                f.client.total_charged(),
+                                before_total,
+                                "paused time must not be chargeable"
+                            );
+                        }
+                    }
+                }
+
+                prop_assert!(
+                    f.client.next_chargeable_at() >= before_next,
+                    "next_chargeable_at moved backwards after {:?}",
+                    op
+                );
+            }
+        }
+    }
+}
+
