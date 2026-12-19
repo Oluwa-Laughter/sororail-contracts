@@ -167,7 +167,7 @@ fn claim_amount_rejects_zero() {
     f.at(START + 500);
     assert_eq!(
         f.client.try_claim_amount(&0),
-        Err(Ok(Error::VestingNothingToClaim))
+        Err(Ok(Error::InvalidAmount))
     );
 }
 
@@ -177,7 +177,7 @@ fn claim_amount_rejects_negative() {
     f.at(START + 500);
     assert_eq!(
         f.client.try_claim_amount(&-100),
-        Err(Ok(Error::VestingNothingToClaim))
+        Err(Ok(Error::InvalidAmount))
     );
 }
 
@@ -188,7 +188,7 @@ fn claim_amount_rejects_amounts_above_claimable() {
     let claimable = f.client.claimable();
     assert_eq!(
         f.client.try_claim_amount(&(claimable + 1)),
-        Err(Ok(Error::VestingNothingToClaim))
+        Err(Ok(Error::InsufficientBalance))
     );
 }
 

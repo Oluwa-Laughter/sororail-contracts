@@ -119,28 +119,26 @@ impl VestingContract {
 
     /// Transfers a specific amount of vested-but-unclaimed tokens to the beneficiary.
     ///
-    /// Returns the amount claimed. Rejects zero, negative amounts, or amounts
-    /// exceeding what is claimable.
+    /// Returns the amount claimed.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::InvalidAmount`] when `amount` is zero or negative.
+    /// - [`Error::InsufficientBalance`] when `amount` exceeds the claimable
+    ///   balance while something is claimable.
+    /// - [`Error::VestingNothingToClaim`] when nothing is vested-but-unclaimed.
     pub fn claim_amount(env: Env, amount: i128) -> Result<i128, Error> {
         if amount <= 0 {
-            return Err(Error::VestingNothingToClaim);
+            return Err(Error::InvalidAmount);
         }
         Self::claim_internal(&env, Some(amount), None)
     }
 
-        grant.claimed = math::add(grant.claimed, claimable)?;
-        storage::save(&env, &grant);
-
-        Self::pay(&env, &grant, &grant.beneficiary, claimable);
-        sororail_common::events::publish(
-            &env,
-            &events::Claimed {
-                beneficiary: grant.beneficiary.clone(),
-                amount: claimable,
-                total_claimed: grant.claimed,
-            },
-        );
-        Ok(claimable)
+    /// Transfers vested-but-unclaimed tokens to a specified destination.
+    ///
+    /// Authorized by the beneficiary. Returns the amount claimed.
+    pub fn claim_to(env: Env, destination: Address) -> Result<i128, Error> {
+        Self::claim_internal(&env, None, Some(destination))
     }
 
     /// Reclaims the unvested portion for the grantor.
@@ -317,7 +315,7 @@ impl VestingContract {
         let amount = match amount_opt {
             Some(amt) => {
                 if amt > claimable {
-                    return Err(Error::VestingNothingToClaim);
+                    return Err(Error::InsufficientBalance);
                 }
                 amt
             }

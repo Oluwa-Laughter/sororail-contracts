@@ -9,9 +9,10 @@
 //! | [`Error::AlreadyInitialized`] | `create` on an initialized instance |
 //! | [`Error::NotInitialized`] | any entry point before `create` |
 //! | [`Error::IdenticalParties`] | `create` with `grantor == beneficiary`; `transfer_beneficiary` to the current beneficiary or the grantor |
-//! | [`Error::InvalidAmount`] | `create` with a non-positive total |
+//! | [`Error::InvalidAmount`] | `create` with a non-positive total; `claim_amount` with a non-positive amount |
 //! | [`Error::InvalidDuration`] | `create` with a zero duration |
 //! | [`Error::Overflow`] | proportional vesting math exceeding `i128` |
+//! | [`Error::InsufficientBalance`] | `claim_amount` above the claimable balance while something is claimable |
 //! | [`Error::VestingCliffAfterEnd`] | `create` with `cliff > duration` |
 //! | [`Error::VestingCliffNotReached`] | `claim` before `start + cliff` |
 //! | [`Error::VestingNothingToClaim`] | `claim` with nothing vested-but-unclaimed |
@@ -36,10 +37,6 @@
 //!   its own specific variants (`VestingRevoked`, `VestingNotRevocable`).
 //! - `InvalidTimeRange` -- `cliff` and `duration` are spans from `start`, not
 //!   timestamps, so bad inputs are `InvalidDuration` or `VestingCliffAfterEnd`.
-//! - `InsufficientBalance` -- the grant is fully funded at `create`. "Nothing
-//!   left to take" is the more specific `VestingNothingToClaim`; a grantor who
-//!   cannot fund `create` makes the token's `transfer` fail with the token's
-//!   own error.
 //! - `DeadlineNotReached` / `DeadlinePassed` -- the one time gate is the cliff,
 //!   reported as `VestingCliffNotReached`.
 //! - `InvalidBasisPoints` -- no basis-point math.
