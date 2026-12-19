@@ -35,13 +35,6 @@ pub fn require_distinct(a: &Address, b: &Address) -> Result<(), Error> {
     require(a != b, Error::IdenticalParties)
 }
 
-/// Requires that `caller` is `expected`, then requires its authorization.
-pub fn require_auth_as(caller: &Address, expected: &Address) -> Result<(), Error> {
-    require(caller == expected, Error::Unauthorized)?;
-    caller.require_auth();
-    Ok(())
-}
-
 /// Requires that `caller` is either `a` or `b`, then requires its authorization.
 pub fn require_auth_either(caller: &Address, a: &Address, b: &Address) -> Result<(), Error> {
     require(caller == a || caller == b, Error::Unauthorized)?;
@@ -132,19 +125,6 @@ mod tests {
     fn test_require() {
         assert!(require(true, Error::Unauthorized).is_ok());
         assert!(require(false, Error::Unauthorized).is_err());
-    }
-
-    #[test]
-    fn test_require_auth_as() {
-        let (env, id) = auth_env();
-
-        let addr = Address::generate(&env);
-        let other = Address::generate(&env);
-
-        env.as_contract(&id, || {
-            assert!(require_auth_as(&addr, &addr).is_ok());
-            assert!(require_auth_as(&other, &addr).is_err());
-        });
     }
 
     #[test]

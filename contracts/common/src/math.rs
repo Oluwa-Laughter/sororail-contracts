@@ -28,8 +28,13 @@
 
 use crate::Error;
 
+/// Maximum valid basis points.
+pub const MAX_BPS: u32 = 10_000;
+
 /// Denominator for basis-point math. 10000 bps == 100%.
-pub const BPS_DENOMINATOR: i128 = 10_000;
+///
+/// Defined as `MAX_BPS as i128` so the two constants are always identical.
+pub const BPS_DENOMINATOR: i128 = MAX_BPS as i128;
 
 /// Returns the uses left under an optional cap, saturating at zero.
 ///
@@ -41,9 +46,6 @@ pub const fn remaining_count(cap: Option<u32>, used: u32) -> Option<u32> {
         None => None,
     }
 }
-
-/// Maximum valid basis points.
-pub const MAX_BPS: u32 = 10_000;
 
 /// Checked addition. Errors with [`Error::Overflow`] when the sum falls
 /// outside the `i128` range.

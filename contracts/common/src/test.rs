@@ -368,17 +368,6 @@ fn require_with_false_condition_errors_with_the_given_variant() {
 }
 
 #[test]
-fn require_auth_as_rejects_a_different_address() {
-    let env = Env::default();
-    let caller = Address::generate(&env);
-    let expected = Address::generate(&env);
-    assert_eq!(
-        auth::require_auth_as(&caller, &expected),
-        Err(Error::Unauthorized)
-    );
-}
-
-#[test]
 fn require_auth_either_rejects_an_outsider() {
     let env = Env::default();
     let a = Address::generate(&env);

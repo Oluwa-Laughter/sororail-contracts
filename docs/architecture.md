@@ -98,7 +98,6 @@ Authorization is the widest attack surface in Soroban contracts, so the rule is:
 for a signature first prompts a wallet for a decision it has no business
 making. The guards in `sororail_common::auth` enforce the order:
 
-- `require_auth_as(caller, expected)` — one permitted party.
 - `require_auth_either(caller, a, b)` — two fixed parties.
 - `require_auth_either_opt(caller, a, optional_b)` — a party plus an optional
   one, used for "depositor or the configured arbiter".
