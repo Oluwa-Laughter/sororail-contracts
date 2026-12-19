@@ -30,6 +30,7 @@ withdrawn + refunded + remaining == deposited
 | `extend` | sender | Moves `stop` later and pulls the extra funds the longer span needs. |
 | `balance_of`, `remaining` | anyone | Reads accrued-but-unwithdrawn or unstreamed balances. |
 | `has_ended` | anyone | Whether accrual has reached `stop` as of the ledger time. Ignores cancellation. |
+| `streamed_so_far`, `time_remaining` | anyone | Accrued total and seconds left on the ledger clock. `time_remaining` before `start` includes the waiting period. |
 | `parties` | anyone | Reads `(sender, recipient)`, reflecting any recipient transfer, without loading the whole record. |
 | `bump`, `get` | anyone | Extends TTL; reads the full stream record. |
 

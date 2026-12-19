@@ -300,6 +300,21 @@ impl StreamContract {
         Ok(stream.has_ended(env.ledger().timestamp()))
     }
 
+    /// Total accrued to the recipient as of the ledger time, whether withdrawn
+    /// or not. Frozen at cancellation.
+    pub fn streamed_so_far(env: Env) -> Result<i128, Error> {
+        let stream = storage::load_view(&env)?;
+        stream.streamed_so_far(env.ledger().timestamp())
+    }
+
+    /// Seconds remaining until the stream ends, clamped at zero and frozen at
+    /// cancellation. Before `start` this is `stop - at`, so it includes the
+    /// waiting period before accrual begins; see [`Stream::time_remaining`].
+    pub fn time_remaining(env: Env) -> Result<u64, Error> {
+        let stream = storage::load_view(&env)?;
+        Ok(stream.time_remaining(env.ledger().timestamp()))
+    }
+
     /// Extends the instance TTL for a long-lived stream without changing it.
     pub fn bump(env: Env) -> Result<(), Error> {
         storage::load_view(&env)?;

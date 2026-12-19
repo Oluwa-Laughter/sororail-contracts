@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `stream::streamed_so_far()` and `stream::time_remaining()` expose the existing
+  pure helpers as contract views backed by `load_view` (#570).
+
 ### Removed
 
 - `Stream::rate_per_second_scaled` and `Stream::rate_scale`. No entry point ever

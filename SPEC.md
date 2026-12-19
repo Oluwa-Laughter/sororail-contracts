@@ -167,6 +167,7 @@ Continuous per-second transfer from sender to recipient.
 - `top_up(amount)` / `extend(new_stop)`
 - `top_up_from(funder, amount)` — any address may fund the stream, and the funder authorizes the transfer. Funds count toward `deposited` as with `top_up`. Cancellation still refunds the sender, and the funder gains no rights (see SECURITY.md, "Third-party top-ups").
 - `has_ended()` — view; true once the ledger time reaches `stop`. It ignores cancellation.
+- `streamed_so_far()` / `time_remaining()` — views; accrued total and seconds until `stop`, both on the ledger clock and both frozen at cancellation. `time_remaining` before `start` is `stop - at`, so it includes the waiting period before accrual begins.
 - Accrual is computed from ledger timestamp at read time. Never write per-second state.
 - **Rate is one integer.** `rate_per_second` is the whole rate, in the token's smallest unit. The unused `rate_per_second_scaled` / `rate_scale` pair (fixed-point sub-unit rates) was removed rather than implemented: no entry point ever set them, so the scaled accrual branch was unreachable, and `top_up`'s exact-multiple rule already pins funding to whole smallest units per second. Revisit only together with a `create` path that validates a scaled rate.
 - The critical correctness property: withdrawn + refunded + remaining always equals deposited, exactly, with no rounding leakage. Test this as an invariant.
@@ -274,7 +275,7 @@ Every public function, and which address(es) may call it. "—" means the functi
 | `stream`       | `top_up`                | sender                                                          |
 | `stream`       | `top_up_from`           | funder (any address; it must authorize the transfer)            |
 | `stream`       | `extend`                | sender                                                          |
-| `stream`       | `balance_of`, `remaining`, `has_ended`, `bump`, `get` | —                                  |
+| `stream`       | `balance_of`, `remaining`, `has_ended`, `streamed_so_far`, `time_remaining`, `parties`, `preview_create`, `bump`, `get` | —                                  |
 | `vesting`      | `create`                | grantor                                                         |
 | `vesting`      | `claim`                 | beneficiary                                                     |
 | `vesting`      | `revoke`                | grantor                                                         |
