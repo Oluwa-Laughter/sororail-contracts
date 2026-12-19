@@ -1074,6 +1074,169 @@ fn per_recipient_cost_grows_linearly() {
     );
 }
 
+// ------------------------- #538: heavier paths at MAX_RECIPIENTS, measured
+
+/// What one invocation at `MAX_RECIPIENTS` consumed, as measured below.
+///
+/// `MAX_RECIPIENTS` was sized against `execute_equal` (simple transfers).
+/// `execute_weighted` does a `mul_bps` and builds a payout vector per line,
+/// and `execute_many_tokens` can touch a different token contract per line,
+/// so both are measured on their own here. `Env::default()` enforces the
+/// Mainnet per-invocation resource limits snapshotted in soroban-sdk 27.0.6
+/// (400M instructions, 40 MiB memory, 200 disk-read and 200 write entries,
+/// 132,096 write bytes), so an over-limit run fails the test, not just the
+/// assertions.
+///
+/// The contract runs as native Rust here, not Wasm, so VM instantiation and
+/// Wasm execution costs are not included; the figures are a floor, which is
+/// why the comparison against the limits is left with wide headroom.
+#[derive(Debug)]
+struct AtCap {
+    instructions: i64,
+    mem_bytes: i64,
+    disk_read_entries: u32,
+    write_entries: u32,
+    write_bytes: u32,
+}
+
+/// Fails if `measured` rose more than 10% above what was recorded. A rise
+/// means the path got heavier: re-measure, update the recording, and check
+/// that the cap still fits.
+fn assert_within_recorded(path: &str, env: &Env, recorded: &AtCap) {
+    let r = env.cost_estimate().resources();
+    let measured = AtCap {
+        instructions: r.instructions,
+        mem_bytes: r.mem_bytes,
+        disk_read_entries: r.disk_read_entries,
+        write_entries: r.write_entries,
+        write_bytes: r.write_bytes,
+    };
+    let ceiling = |v: i64| v + v / 10;
+    let ceiling_u32 = |v: u32| v + v / 10;
+    std::println!(
+        "{path} at {MAX_RECIPIENTS}: instructions={} mem_bytes={} disk_read_entries={} write_entries={} write_bytes={}",
+        measured.instructions,
+        measured.mem_bytes,
+        measured.disk_read_entries,
+        measured.write_entries,
+        measured.write_bytes,
+    );
+    assert!(
+        measured.instructions <= ceiling(recorded.instructions),
+        "{path}: instructions {} > recorded {}",
+        measured.instructions,
+        recorded.instructions
+    );
+    assert!(
+        measured.mem_bytes <= ceiling(recorded.mem_bytes),
+        "{path}: mem_bytes {} > recorded {}",
+        measured.mem_bytes,
+        recorded.mem_bytes
+    );
+    assert!(
+        measured.disk_read_entries <= ceiling_u32(recorded.disk_read_entries),
+        "{path}: disk_read_entries {} > recorded {}",
+        measured.disk_read_entries,
+        recorded.disk_read_entries
+    );
+    assert!(
+        measured.write_entries <= ceiling_u32(recorded.write_entries),
+        "{path}: write_entries {} > recorded {}",
+        measured.write_entries,
+        recorded.write_entries
+    );
+    assert!(
+        measured.write_bytes <= ceiling_u32(recorded.write_bytes),
+        "{path}: write_bytes {} > recorded {}",
+        measured.write_bytes,
+        recorded.write_bytes
+    );
+}
+
+/// A fresh environment with Mainnet invocation limits enforced, a funded
+/// funder, and `tokens` distinct Stellar Asset Contracts.
+fn at_cap_env(
+    tokens: u32,
+) -> (
+    Env,
+    Address,
+    std::vec::Vec<Address>,
+    BatchPayoutContractClient<'static>,
+) {
+    let env = Env::default();
+    env.mock_all_auths();
+    let funder = Address::generate(&env);
+    let token_addresses = (0..tokens)
+        .map(|_| {
+            let token = env
+                .register_stellar_asset_contract_v2(Address::generate(&env))
+                .address();
+            StellarAssetClient::new(&env, &token).mint(&funder, &MINT);
+            token
+        })
+        .collect();
+    let client = BatchPayoutContractClient::new(&env, &env.register(BatchPayoutContract, ()));
+    // Set-up above is not part of the measured call.
+    env.cost_estimate().budget().reset_unlimited();
+    (env, funder, token_addresses, client)
+}
+
+#[test]
+fn execute_weighted_fits_the_budget_at_max_recipients() {
+    // Recorded with soroban-sdk 27.0.6 on 2026-12-19.
+    // 2.2% of the instruction limit and 42 of 200 write entries: the cap
+    // does not need lowering for this path.
+    const RECORDED: AtCap = AtCap {
+        instructions: 8_846_980,
+        mem_bytes: 1_145_024,
+        disk_read_entries: 1,
+        write_entries: 42,
+        write_bytes: 9_256,
+    };
+    let (env, funder, tokens, client) = at_cap_env(1);
+    let mut shares = Vec::new(&env);
+    // 40 x 250 bps. An odd total makes every line truncate, so the last
+    // line's dust path is exercised too.
+    for _ in 0..MAX_RECIPIENTS {
+        shares.push_back((Address::generate(&env), 10_000 / MAX_RECIPIENTS));
+    }
+
+    let receipt = client.execute_weighted(&funder, &tokens[0], &1_000_003, &shares, &false, &None);
+    assert_eq!(receipt.count, MAX_RECIPIENTS);
+    assert_eq!(receipt.total, 1_000_003);
+    assert_within_recorded("execute_weighted", &env, &RECORDED);
+}
+
+#[test]
+fn execute_many_tokens_fits_the_budget_at_max_recipients() {
+    // Worst case: every line draws from a different token contract.
+    // Recorded with soroban-sdk 27.0.6 on 2026-12-19.
+    // 3.3% of the instruction limit, 81 of 200 write entries and 40 of 200
+    // disk reads (one per token): the cap does not need lowering for this
+    // path either.
+    const RECORDED: AtCap = AtCap {
+        instructions: 13_191_426,
+        mem_bytes: 4_830_602,
+        disk_read_entries: 40,
+        write_entries: 81,
+        write_bytes: 17_992,
+    };
+    let (env, funder, tokens, client) = at_cap_env(MAX_RECIPIENTS);
+    let mut payments = Vec::new(&env);
+    for token in &tokens {
+        payments.push_back(MultiTokenPayment {
+            token: token.clone(),
+            to: Address::generate(&env),
+            amount: 7,
+        });
+    }
+
+    let receipt = client.execute_many_tokens(&funder, &payments, &false);
+    assert_eq!(receipt.count, MAX_RECIPIENTS);
+    assert_eq!(receipt.total, 7 * i128::from(MAX_RECIPIENTS));
+    assert_within_recorded("execute_many_tokens", &env, &RECORDED);
+}
+
 // ------------------------------------------------ #435: env.auths() assertions
 
 #[test]
