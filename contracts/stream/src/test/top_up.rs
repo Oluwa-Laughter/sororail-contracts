@@ -189,3 +189,24 @@ fn top_up_from_after_transfer_recipient_pays_the_new_recipient_and_refunds_the_s
     assert_eq!(f.held(), 0);
     f.assert_conserved();
 }
+
+// ---------------------------------------------------------- preview_top_up
+
+#[test]
+fn preview_top_up_matches_the_stop_top_up_stores() {
+    let f = Fixture::new(true);
+    let amount = RATE * 500;
+    let quoted = f.client.preview_top_up(&amount);
+    f.client.top_up(&amount);
+    assert_eq!(f.client.get().stop, quoted);
+}
+
+#[test]
+fn preview_top_up_rejects_an_amount_that_is_not_a_whole_number_of_seconds() {
+    let f = Fixture::new(true);
+    assert_eq!(
+        f.client.try_preview_top_up(&(RATE + 1)),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(f.client.try_preview_top_up(&1), Err(Ok(Error::InvalidAmount)));
+}

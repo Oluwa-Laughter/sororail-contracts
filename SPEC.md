@@ -165,6 +165,7 @@ Continuous per-second transfer from sender to recipient.
 - `cancel()` — settles accrued amount to recipient, returns remainder to sender; only if `cancellable`
 - `balance_of(who)` — view; accrued but unwithdrawn
 - `top_up(amount)` / `extend(new_stop)`
+- `preview_top_up(amount)` — view; the `stop` `top_up` would set, computed by the same funding arithmetic on a copy of the record. Shares `top_up`'s exact-multiple rule.
 - `top_up_from(funder, amount)` — any address may fund the stream, and the funder authorizes the transfer. Funds count toward `deposited` as with `top_up`. Cancellation still refunds the sender, and the funder gains no rights (see SECURITY.md, "Third-party top-ups").
 - `has_ended()` — view; true once the ledger time reaches `stop`. It ignores cancellation.
 - `streamed_so_far()` / `time_remaining()` — views; accrued total and seconds until `stop`, both on the ledger clock and both frozen at cancellation. `time_remaining` before `start` is `stop - at`, so it includes the waiting period before accrual begins.
@@ -275,7 +276,7 @@ Every public function, and which address(es) may call it. "—" means the functi
 | `stream`       | `top_up`                | sender                                                          |
 | `stream`       | `top_up_from`           | funder (any address; it must authorize the transfer)            |
 | `stream`       | `extend`                | sender                                                          |
-| `stream`       | `balance_of`, `remaining`, `has_ended`, `streamed_so_far`, `time_remaining`, `parties`, `preview_create`, `bump`, `get` | —                                  |
+| `stream`       | `balance_of`, `remaining`, `has_ended`, `streamed_so_far`, `time_remaining`, `preview_top_up`, `parties`, `preview_create`, `bump`, `get` | —                                  |
 | `vesting`      | `create`                | grantor                                                         |
 | `vesting`      | `claim`                 | beneficiary                                                     |
 | `vesting`      | `revoke`                | grantor                                                         |

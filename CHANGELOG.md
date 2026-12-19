@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before `start` is `stop - at`, so it includes the waiting period before
   accrual begins; that semantics is pinned in rustdoc and covered by a dedicated
   test (#571).
+- `stream::preview_top_up(amount)` returns the `stop` a `top_up` would set,
+  reusing `extend_by_funding` on a copy of the record so the exact-multiple
+  rule and the result match `top_up` (#572).
 
 ### Removed
 

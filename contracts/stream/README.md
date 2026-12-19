@@ -25,6 +25,7 @@ withdrawn + refunded + remaining == deposited
 | `withdraw` | recipient | Pays out accrued, unwithdrawn funds (all of them if `amount` is `None`). |
 | `withdraw_to` | recipient | Same as `withdraw`, but pays `destination` (for example a treasury or exchange deposit address) in the same transaction. `destination` may not be the stream contract itself. |
 | `cancel` | sender | Ends a cancellable stream; returns unaccrued funds to the sender. Worked examples: [docs/stream-cancel.md](../../docs/stream-cancel.md). |
+| `preview_top_up` | anyone | Read-only estimate of the `stop` a `top_up` would set, using the same funding arithmetic; no token movement or state changes. |
 | `top_up` | sender | Adds funds to the deposit. The amount must keep the per-second rate exact. |
 | `top_up_from` | any funder | Adds funds on behalf of a third party, who authorizes the transfer. The same rate rule applies, and cancellation still refunds the sender. See the third-party top-ups section of [SECURITY.md](../../SECURITY.md). |
 | `extend` | sender | Moves `stop` later and pulls the extra funds the longer span needs. |
@@ -64,7 +65,7 @@ Failures use the shared `Error` enum in
 | `NotInitialized` | any entry point before `create` |
 | `IdenticalParties` | `create` or `preview_create` with `sender == recipient` |
 | `IdenticalParties` | `create` with `token` set to the stream contract's own address |
-| `InvalidAmount` | non-positive rate or withdrawal; `top_up` not a multiple of the rate |
+| `InvalidAmount` | non-positive rate or withdrawal; `top_up` or `preview_top_up` not a multiple of the rate |
 | `IdenticalParties` | `withdraw_to` naming the stream contract itself as `destination` |
 | `InvalidTimeRange` | `create` or `preview_create` with `stop <= start`; `top_up` overflowing `stop` |
 | `Overflow` | funding or accrual exceeding `i128` |
