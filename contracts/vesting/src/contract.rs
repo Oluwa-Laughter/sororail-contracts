@@ -128,19 +128,11 @@ impl VestingContract {
         Self::claim_internal(&env, Some(amount), None)
     }
 
-        grant.claimed = math::add(grant.claimed, claimable)?;
-        storage::save(&env, &grant);
-
-        Self::pay(&env, &grant, &grant.beneficiary, claimable);
-        sororail_common::events::publish(
-            &env,
-            &events::Claimed {
-                beneficiary: grant.beneficiary.clone(),
-                amount: claimable,
-                total_claimed: grant.claimed,
-            },
-        );
-        Ok(claimable)
+    /// Transfers vested-but-unclaimed tokens to a specified destination.
+    ///
+    /// Authorized by the beneficiary. Returns the amount claimed.
+    pub fn claim_to(env: Env, destination: Address) -> Result<i128, Error> {
+        Self::claim_internal(&env, None, Some(destination))
     }
 
     /// Reclaims the unvested portion for the grantor.
@@ -249,13 +241,18 @@ impl VestingContract {
     }
 
     /// Percentage of total vested as of `at`, in basis points (0-10000). Pure view.
+    ///
+    /// Relative to the grant's original `total`, which is frozen at creation
+    /// and not adjusted for revocation, so a revoked grant freezes below
+    /// 10_000. See [`Grant::percent_vested_bps`](crate::types::Grant::percent_vested_bps).
     pub fn percent_vested_bps(env: Env, at: u64) -> Result<i128, Error> {
         storage::load_view(&env)?.percent_vested_bps(at)
     }
 
-    /// Next unlock timestamp after `at`, or `None` if fully vested. Pure view.
+    /// Next unlock timestamp after `at`, or `None` if nothing more will ever
+    /// unlock (fully vested, or the grant is revoked). Pure view.
     pub fn next_unlock_at(env: Env, at: u64) -> Result<Option<u64>, Error> {
-        Ok(storage::load_view(&env)?.next_unlock_at(at))
+        storage::load_view(&env)?.next_unlock_at(at)
     }
 
     /// The schedule as a list of checkpoints, in ascending time order.

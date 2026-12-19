@@ -56,3 +56,19 @@ At 1 second:
 The "dust" (fractional units lost to rounding) stays in the contract until full vesting, when the entire total is released. This prevents any leakage: the beneficiary receives exactly `total` after `start + duration`, regardless of the schedule resolution.
 
 **Cliff inclusivity:** The cliff timestamp is the first moment when vesting occurs. At `start + cliff - 1`, nothing has vested; at `start + cliff`, the elapsed proportion vests in one step.
+
+## Percentage After Revocation
+
+`percent_vested_bps(at)` is `vested_amount(at) * 10_000 / total`, rounded down. The denominator is always the grant's original `total`, which is frozen at creation and never adjusted.
+
+Revocation freezes the numerator — `vested_amount` stops at `revoked_at` and the unvested remainder is returned to the grantor — but the denominator stays the original `total`. The percentage therefore freezes at whatever it reached at the revocation and never climbs to `10_000` afterwards, unless the grant was already fully vested when it was revoked.
+
+For a 1,000-unit grant over 1,000 seconds revoked at 300 seconds:
+
+| Timestamp | Vested | `percent_vested_bps` | Notes |
+|-----------|--------|----------------------|-------|
+| start + 300s (revocation) | 300 | 3_000 | 30% of the original total |
+| start + 500s | 300 | 3_000 | Frozen: vesting stopped at revocation |
+| start + 1000s (end) | 300 | 3_000 | Still 30%, not 10_000 |
+
+Integrators rendering a progress bar should expect it to stop below 100% on a revoked grant: the unvested remainder is no longer owed to the beneficiary. Use `vested_amount` for the frozen vested figure and `remaining` for what the contract still holds.

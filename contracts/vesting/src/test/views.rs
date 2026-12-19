@@ -102,7 +102,7 @@ fn next_unlock_at_at_cliff_returns_next_time() {
     let env = Env::default();
     let g = bare(&env, CLIFF, DURATION);
     let next = g.next_unlock_at(START + CLIFF).expect("next_unlock_at at cliff");
-    // Between cliff and end, return at + 1 as a poll hint
+    // 1_000_000 units over 1_000 seconds: every second is a real step.
     assert_eq!(next, Some(START + CLIFF + 1));
 }
 
@@ -120,7 +120,7 @@ fn next_unlock_at_after_end_returns_none() {
     let env = Env::default();
     let g = bare(&env, CLIFF, DURATION);
     let next = g.next_unlock_at(START + DURATION + 1);
-    assert_eq!(next, None);
+    assert_eq!(next, Ok(None));
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn next_unlock_at_at_end_returns_none() {
     let env = Env::default();
     let g = bare(&env, CLIFF, DURATION);
     let next = g.next_unlock_at(START + DURATION);
-    assert_eq!(next, None);
+    assert_eq!(next, Ok(None));
 }
 
 #[test]
@@ -143,7 +143,8 @@ fn next_unlock_at_via_contract_view() {
 fn next_unlock_at_cliffless_schedule() {
     let env = Env::default();
     let g = bare(&env, 0, DURATION);
-    // No cliff, so immediately returns at + 1
+    // No cliff, so vesting is linear from start; at this scale every second
+    // is a real step.
     let next = g.next_unlock_at(START).expect("next_unlock_at with no cliff");
     assert_eq!(next, Some(START + 1));
 }
@@ -155,6 +156,73 @@ fn next_unlock_at_cliff_equals_duration() {
     // Cliff equals duration, so only one unlock at cliff/end
     let next = g.next_unlock_at(START).expect("next_unlock_at before all-or-nothing unlock");
     assert_eq!(next, Some(START + DURATION));
+}
+
+// issue #556: next_unlock_at skips flat stretches of the schedule
+
+// ------------------------------------------------------- issue #556: next_unlock_at skips flat stretches of the schedule
+
+#[test]
+fn next_unlock_at_small_total_returns_the_next_real_step() {
+    // 10 units vesting over 1_000 seconds: the integer vested amount steps
+    // every 100 seconds, so `at + 1` is almost never an unlock.
+    let env = Env::default();
+    let g = Grant {
+        grantor: Address::generate(&env),
+        beneficiary: Address::generate(&env),
+        token: Address::generate(&env),
+        total: 10,
+        start: START,
+        cliff: 0,
+        duration: 1_000,
+        revocable: true,
+        claimed: 0,
+        returned: 0,
+        revoked_at: None,
+    };
+    assert_eq!(g.next_unlock_at(START), Ok(Some(START + 100)));
+    // 50s into the first flat stretch: still the 100s step.
+    assert_eq!(g.next_unlock_at(START + 50), Ok(Some(START + 100)));
+    // At the 100s step itself: the next one.
+    assert_eq!(g.next_unlock_at(START + 100), Ok(Some(START + 200)));
+    // The final step is the end of the schedule.
+    assert_eq!(g.next_unlock_at(START + 999), Ok(Some(START + 1_000)));
+}
+
+// issue #557: next_unlock_at for revoked grants
+
+// ------------------------------------------------------- issue #557: next_unlock_at for revoked grants
+
+#[test]
+fn next_unlock_at_returns_none_for_revoked_grants() {
+    let f = Fixture::new(true);
+    f.at(START + 300);
+    f.client.revoke();
+    // Vesting froze at revocation, so nothing will ever unlock again -- for
+    // any query time, including before the revocation.
+    assert_eq!(f.client.next_unlock_at(&(START + 300)), None);
+    assert_eq!(f.client.next_unlock_at(&START), None);
+    assert_eq!(f.client.next_unlock_at(&(START + DURATION + 1)), None);
+}
+
+// issue #558: percent_vested_bps against the frozen total after revocation
+
+// ------------------------------------------------------- issue #558: percent_vested_bps against the frozen total after revocation
+
+#[test]
+fn percent_vested_bps_stays_relative_to_total_after_revocation() {
+    let f = Fixture::new(true);
+    f.at(START + 300);
+    f.client.revoke();
+    // 30% of the original total was vested at the revocation. The
+    // denominator stays that original total, so the percentage freezes at
+    // 3_000 bps and never reaches 10_000 -- even long past the end.
+    assert_eq!(f.client.percent_vested_bps(&(START + 300)), 3_000);
+    f.at(START + DURATION + 5_000);
+    assert_eq!(
+        f.client.percent_vested_bps(&(START + DURATION + 5_000)),
+        3_000
+    );
 }
 
 #[test]

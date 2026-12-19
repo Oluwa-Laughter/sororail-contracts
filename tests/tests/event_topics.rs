@@ -431,3 +431,43 @@ fn stream_withdrawn_payload_names_the_destination() {
         .collect();
     assert_eq!(topic_fields, ["pub recipient: Address,"]);
 }
+
+#[test]
+fn vesting_claimed_payload_carries_partial_claim_progress() {
+    // #555: partial claims share `claim_internal`, so every claim -- the full
+    // sweep `claim` or a partial `claim_amount` -- emits the same `Claimed`
+    // payload. An indexer watching two partial claims needs `amount` (this
+    // claim) and `total_claimed` (cumulative after this call) to rebuild the
+    // beneficiary's progress without a follow-up `get()`. Pin the field names,
+    // order and types so the layout cannot drift silently.
+    let source = fs::read_to_string(workspace_root().join("contracts/vesting/src/events.rs"))
+        .expect("vesting events.rs is readable");
+    let body = source
+        .split("pub struct Claimed {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .expect("vesting::Claimed is declared");
+    let lines: Vec<&str> = body.lines().map(str::trim).collect();
+    let fields: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.starts_with("pub "))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            "pub beneficiary: Address,",
+            "pub amount: i128,",
+            "pub total_claimed: i128,",
+        ],
+        "vesting::Claimed data layout changed; update docs/events.md and indexers"
+    );
+    // Only the beneficiary is a topic; the per-claim amount and the running
+    // total are data.
+    let topic_fields: Vec<&str> = lines
+        .windows(2)
+        .filter(|pair| pair[0] == "#[topic]")
+        .map(|pair| pair[1])
+        .collect();
+    assert_eq!(topic_fields, ["pub beneficiary: Address,"]);
+}

@@ -251,27 +251,60 @@ impl Grant {
 
     /// Percentage of total vested as of `at`, in basis points (0-10000).
     /// Rounds down using `math::mul_div`.
+    ///
+    /// Reports against the grant's original `total`, which is frozen at
+    /// creation and never adjusted -- including after revocation. Revocation
+    /// freezes the numerator ([`Self::vested_amount`] stops at `revoked_at`)
+    /// but the unvested remainder went back to the grantor, so the percentage
+    /// freezes below 10_000 and never reaches it unless the grant was fully
+    /// vested at the revocation.
     pub fn percent_vested_bps(&self, at: u64) -> Result<i128, Error> {
         let vested = self.vested_amount(at)?;
         math::mul_div(vested, 10_000, self.total)
     }
 
-    /// Next unlock timestamp after `at`, or `None` if fully vested.
-    /// For cliff schedules, returns the cliff or end timestamp.
-    /// For linear schedules between cliff and end, returns `at + 1` to indicate
-    /// continuous vesting; a client may use this as a poll interval suggestion.
-    pub fn next_unlock_at(&self, at: u64) -> Option<u64> {
+    /// Next unlock timestamp after `at`, or `None` if nothing more will ever
+    /// unlock.
+    ///
+    /// The next unlock is the first timestamp strictly after `at` at which
+    /// [`Self::vested_amount`] increases. For a small total over a long
+    /// duration many consecutive seconds vest the same integer amount, so
+    /// `at + 1` is usually *not* an unlock; this returns the real step.
+    ///
+    /// Before the cliff the next unlock is the cliff timestamp. At or after
+    /// [`Self::end_at`] the grant is fully vested, so there is none.
+    ///
+    /// A revoked grant has no future unlocks: vesting froze at `revoked_at`,
+    /// so this returns `None` for every `at`, including timestamps before the
+    /// revocation. [`Self::vested_amount`] still reports the frozen figure.
+    pub fn next_unlock_at(&self, at: u64) -> Result<Option<u64>, Error> {
+        if self.is_revoked() {
+            return Ok(None);
+        }
         let end = self.end_at();
         if at >= end {
-            return None;
+            return Ok(None);
         }
 
         let cliff_at = self.cliff_at();
         if at < cliff_at {
-            return Some(cliff_at);
+            return Ok(Some(cliff_at));
         }
 
-        // Between cliff and end: linear vesting. Return at + 1 as a poll hint.
-        Some(at.saturating_add(1))
+        // Linear between cliff and end: the first timestamp where the
+        // integer vested amount steps up. `vested_amount < total` for
+        // `at < end`, so a step exists and lands at or before `end`.
+        let vested = self.vested_amount(at)?;
+        let target = math::add(vested, 1)?;
+        let duration = i128::from(self.duration);
+        // Smallest elapsed with `total * elapsed / duration >= target`, i.e.
+        // `elapsed >= target * duration / total` rounded up. `mul_div` floors,
+        // so bump by one second when that lands short of `target`.
+        let mut next_elapsed = math::mul_div(target, duration, self.total)?;
+        if math::mul_div(self.total, next_elapsed, duration)? < target {
+            next_elapsed = math::add(next_elapsed, 1)?;
+        }
+        let offset = u64::try_from(next_elapsed).map_err(|_| Error::Overflow)?;
+        Ok(Some(self.start.saturating_add(offset)))
     }
 }
