@@ -5,7 +5,11 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 #[allow(unused_imports)]
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, String, Symbol};
+use soroban_sdk::{
+    contract, contractimpl, contracttype, symbol_short,
+    testutils::Address as _,
+    Address, Env, String, Symbol,
+};
 
 #[allow(unused_imports)]
 use crate::Error;

@@ -153,6 +153,53 @@ fn authorize_rejects_a_zero_cap() {
 }
 
 #[test]
+fn authorize_rejects_valid_until_at_or_before_the_first_chargeable_time() {
+    let te = TestEnv::at(START);
+    let payer = te.make_address();
+    let payee = te.make_address();
+    let token_address = te.register_token();
+    te.mint(&token_address, &payer, MINT);
+    let env = te.env().clone();
+    let client = RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    TokenClient::new(&env, &token_address).approve(
+        &payer,
+        &client.address,
+        &MINT,
+        &(env.ledger().sequence() + 100_000),
+    );
+
+    let first_chargeable_at = START + PERIOD;
+    for bad in [0, START, first_chargeable_at - 1, first_chargeable_at] {
+        assert_eq!(
+            client.try_authorize(
+                &payer,
+                &payee,
+                &token_address,
+                &AMOUNT,
+                &PERIOD,
+                &None,
+                &Some(bad)
+            ),
+            Err(Ok(Error::InvalidTimeRange)),
+            "valid_until {bad} was accepted"
+        );
+    }
+
+    assert_eq!(
+        client.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &AMOUNT,
+            &PERIOD,
+            &None,
+            &Some(first_chargeable_at + 1)
+        ),
+        Ok(Ok(()))
+    );
+}
+
+#[test]
 fn authorize_rejects_identical_payer_and_payee() {
     let env = Env::default();
     env.mock_all_auths();
@@ -867,7 +914,7 @@ fn charge_at_valid_until_fails() {
     let valid_until = START + PERIOD * 3;
     let f = Fixture::with_valid_until(None, Some(valid_until));
     f.at(valid_until);
-    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
 }
 
 #[test]
@@ -875,7 +922,65 @@ fn charge_after_valid_until_fails() {
     let valid_until = START + PERIOD * 3;
     let f = Fixture::with_valid_until(None, Some(valid_until));
     f.at(valid_until + 1);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
+}
+
+#[test]
+fn expiry_and_cap_exhaustion_report_different_errors() {
+    let f = Fixture::new(Some(1));
+    f.at(START + PERIOD);
+    assert_eq!(f.client.charge(), AMOUNT);
+    f.at(START + PERIOD * 2);
     assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    assert_eq!(
+        f.client.try_charge_up_to(&1),
+        Err(Ok(Error::RecurringExhausted))
+    );
+
+    let f = Fixture::with_valid_until(None, Some(START + PERIOD * 2));
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
+    assert_eq!(
+        f.client.try_charge_up_to(&1),
+        Err(Ok(Error::RecurringExpired))
+    );
+}
+
+/// The order of the shared precondition checks is part of the surface:
+/// a caller always sees the most specific blocker first.
+#[test]
+fn charge_error_precedence_is_unchanged() {
+    // Not-yet-due is only reported when nothing more specific applies.
+    let f = Fixture::new(None);
+    f.at(START + PERIOD - 1);
+    assert_eq!(
+        f.client.try_charge(),
+        Err(Ok(Error::RecurringPeriodNotElapsed))
+    );
+
+    // Paused outranks not-yet-due.
+    f.client.pause();
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringPaused)));
+
+    // Cancelled outranks paused.
+    f.client.cancel(&f.payer);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringCancelled)));
+
+    // Exhausted outranks not-yet-due and expired.
+    let f = Fixture::with_valid_until(Some(2), Some(START + PERIOD * 4));
+    f.at(START + PERIOD);
+    assert_eq!(f.client.charge(), AMOUNT);
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.charge(), AMOUNT);
+    f.at(START + PERIOD * 2 + 1);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    f.at(START + PERIOD * 5);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+
+    // Expired is only reported once nothing above it applies.
+    let f = Fixture::with_valid_until(None, Some(START + PERIOD * 2));
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
 }
 
 #[test]
@@ -1481,5 +1586,115 @@ fn parties_view_returns_payer_then_payee_without_extending_ttl() {
     assert_eq!(f.client.parties().to_array(), [f.payer.clone(), f.payee.clone()]);
     let after = f.env.as_contract(&f.client.address, || f.env.storage().instance().get_ttl());
     assert_eq!(after, before);
+}
+
+// ------------------------------------------- pause/resume schedule properties
+
+mod pause_resume_properties {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// One step of a random pause / resume / charge schedule. Rejected calls
+    /// are included on purpose: a refusal must leave the schedule untouched,
+    /// just as a success must keep the invariants below.
+    #[derive(Clone, Copy, Debug)]
+    enum Op {
+        Advance(u64),
+        Pause,
+        Resume,
+        Charge,
+        ChargeUpTo(u32),
+    }
+
+    fn op_strategy() -> impl Strategy<Value = Op> {
+        prop_oneof![
+            (1u64..=PERIOD).prop_map(Op::Advance),
+            Just(Op::Pause),
+            Just(Op::Resume),
+            Just(Op::Charge),
+            (1u32..=3).prop_map(Op::ChargeUpTo),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        /// Across arbitrary pause / resume / charge sequences `next_chargeable_at`
+        /// never moves backwards, and paused time is never chargeable: a charge
+        /// attempted while paused fails with `RecurringPaused` without moving
+        /// funds, and `resume` shifts the schedule later by exactly the pause
+        /// length so the paused span never falls inside a billed period.
+        #[test]
+        fn pause_resume_schedules_stay_monotone_and_unbilled(
+            ops in proptest::collection::vec(op_strategy(), 1..=16),
+        ) {
+            let f = Fixture::new(None);
+            let mut now = START;
+
+            for op in ops {
+                let before_next = f.client.next_chargeable_at();
+                let before_total = f.client.total_charged();
+                let auth = f.client.get();
+
+                match op {
+                    Op::Advance(delta) => {
+                        now += delta;
+                        f.at(now);
+                    }
+                    Op::Pause => {
+                        let _ = f.client.try_pause();
+                    }
+                    Op::Resume => {
+                        let r = f.client.try_resume();
+                        if let (Some(paused_at), false) = (auth.paused_at, auth.cancelled) {
+                            prop_assert!(r.is_ok(), "resume failed on a paused auth: {:?}", r);
+                            prop_assert_eq!(
+                                f.client.next_chargeable_at(),
+                                before_next + (now - paused_at),
+                                "resume must shift the schedule by the paused duration"
+                            );
+                        }
+                    }
+                    Op::Charge => {
+                        let r = f.client.try_charge();
+                        if auth.paused_at.is_some() && !auth.cancelled {
+                            prop_assert_eq!(
+                                r,
+                                Err(Ok(Error::RecurringPaused)),
+                                "charge must fail while paused"
+                            );
+                            prop_assert_eq!(
+                                f.client.total_charged(),
+                                before_total,
+                                "paused time must not be chargeable"
+                            );
+                        }
+                    }
+                    Op::ChargeUpTo(n) => {
+                        let r = f.client.try_charge_up_to(&n);
+                        if auth.paused_at.is_some() && !auth.cancelled {
+                            prop_assert_eq!(
+                                r,
+                                Err(Ok(Error::RecurringPaused)),
+                                "charge_up_to must fail while paused"
+                            );
+                            prop_assert_eq!(
+                                f.client.total_charged(),
+                                before_total,
+                                "paused time must not be chargeable"
+                            );
+                        }
+                    }
+                }
+
+                prop_assert!(
+                    f.client.next_chargeable_at() >= before_next,
+                    "next_chargeable_at moved backwards after {:?}",
+                    op
+                );
+            }
+        }
+    }
 }
 
