@@ -92,4 +92,8 @@ pub struct RecipientTransferred {
     #[topic]
     pub from: Address,
     pub to: Address,
+    /// Cumulative withdrawn at the time of the handoff.
+    pub withdrawn: i128,
+    /// Accrued but not yet withdrawn at the time of the handoff.
+    pub available: i128,
 }

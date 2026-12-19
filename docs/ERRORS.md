@@ -40,6 +40,7 @@ Run `make docs-errors` after modifying the enum or its documentation.
 | 42 | `StreamNotCancellable` | stream | `cancel` called on a stream created with `cancellable = false`. |
 | 43 | `StreamInsufficientAccrued` | stream | Withdrawal requested exceeds the accrued, unwithdrawn balance. |
 | 44 | `StreamNotExtendable` | stream | `extend` given a `new_stop` that is not after the current stop. |
+| 45 | `StreamNotMultipleOfRate` | stream | `top_up` or `top_up_from` given an amount that is not a multiple of the rate. |
 | 60 | `VestingNotFound` | vesting | Reserved for the future id-keyed vesting design. |
 | 61 | `VestingCliffNotReached` | vesting | Nothing is claimable yet -- the cliff has not been reached. |
 | 62 | `VestingNotRevocable` | vesting | `revoke` called on a grant created with `revocable = false`. |

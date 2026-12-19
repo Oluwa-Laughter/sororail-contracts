@@ -210,8 +210,12 @@ impl Grant {
     }
 
     /// Vested but not yet claimed, as of `at`.
+    ///
+    /// Clamped at zero: a timestamp before an earlier claim reports less
+    /// vested than has already been taken, and claimable is never negative.
     pub fn claimable_at(&self, at: u64) -> Result<i128, Error> {
-        math::sub(self.vested_amount(at)?, self.claimed)
+        let vested = self.vested_amount(at)?;
+        Ok(math::max(math::sub(vested, self.claimed)?, 0))
     }
 
     /// What the contract still holds for this grant.

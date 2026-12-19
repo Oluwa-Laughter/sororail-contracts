@@ -238,3 +238,26 @@ fn withdraw_to_event_names_the_destination() {
     assert_eq!(last, &expected.to_xdr(&f.env, &f.client.address));
     assert_eq!(f.token.balance(&treasury), RATE * 100);
 }
+
+/// Pins the wire shape of `RecipientTransferred`, including the withdrawn and
+/// outstanding balances an indexer needs when the recipient changes.
+#[test]
+fn transfer_recipient_emits_the_recipient_transferred_event_with_balances() {
+    let f = Fixture::new(true);
+    f.at(START + 300);
+    f.client.withdraw(&Some(RATE * 100));
+
+    let new_recipient = f.outsider.clone();
+    f.client.transfer_recipient(&new_recipient);
+
+    let all = f.env.events().all().filter_by_contract(&f.client.address);
+    let events = all.events();
+    let last = events.last().expect("no events emitted");
+    let expected = RecipientTransferred {
+        from: f.recipient.clone(),
+        to: new_recipient,
+        withdrawn: RATE * 100,
+        available: RATE * 300 - RATE * 100,
+    };
+    assert_eq!(last, &expected.to_xdr(&f.env, &f.client.address));
+}

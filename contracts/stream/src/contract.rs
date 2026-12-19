@@ -339,6 +339,8 @@ impl StreamContract {
 
         auth::require_distinct(&new_recipient, &stream.recipient)?;
 
+        let withdrawn = stream.withdrawn;
+        let available = stream.available_at(env.ledger().timestamp())?;
         let old_recipient = stream.recipient.clone();
         stream.recipient = new_recipient.clone();
         storage::save(&env, &stream);
@@ -346,6 +348,8 @@ impl StreamContract {
         events::RecipientTransferred {
             from: old_recipient,
             to: new_recipient,
+            withdrawn,
+            available,
         }
         .publish(&env);
         Ok(())
@@ -422,7 +426,7 @@ impl StreamContract {
     fn extend_by_funding(stream: &mut Stream, amount: i128) -> Result<(), Error> {
         math::require_positive(amount)?;
         if amount.checked_rem(stream.rate_per_second) != Some(0) {
-            return Err(Error::InvalidAmount);
+            return Err(Error::StreamNotMultipleOfRate);
         }
 
         let seconds = u64::try_from(math::div(amount, stream.rate_per_second)?)

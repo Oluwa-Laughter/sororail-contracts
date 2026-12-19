@@ -9,13 +9,14 @@
 //! | [`Error::AlreadyInitialized`] | `create` or `preview_create` on an initialized instance |
 //! | [`Error::NotInitialized`] | any entry point before `create` |
 //! | [`Error::IdenticalParties`] | `create` with `sender == recipient`, or with `token` set to this contract's own address; `withdraw_to` paying this contract; `transfer_recipient` to the current recipient |
-//! | [`Error::InvalidAmount`] | non-positive rate or withdrawal; `top_up` not a multiple of the rate |
+//! | [`Error::InvalidAmount`] | non-positive rate or withdrawal |
 //! | [`Error::InvalidTimeRange`] | `create` with `stop <= start`; `top_up` overflowing `stop` |
 //! | [`Error::Overflow`] | funding or accrual exceeding `i128` |
 //! | [`Error::StreamCancelled`] | any mutation after cancellation |
 //! | [`Error::StreamNotCancellable`] | `cancel` on a stream created with `cancellable = false` |
 //! | [`Error::StreamInsufficientAccrued`] | `withdraw` for more than has accrued |
 //! | [`Error::StreamNotExtendable`] | `extend` with `new_stop` not after the current stop |
+//! | [`Error::StreamNotMultipleOfRate`] | `top_up` not a multiple of the rate |
 //!
 //! # What is absent, and why
 //!

@@ -49,12 +49,14 @@ Every event emits topics in this order:
 | `stream` | `ToppedUp` | `topped_up` | `sender` | `amount`, `new_stop`, `deposited` |
 | `stream` | `ToppedUpFrom` | `topped_up_from` | `funder` | `sender`, `amount`, `new_stop`, `deposited` |
 | `stream` | `Extended` | `extended` | `sender` | `added`, `old_stop`, `new_stop`, `deposited` |
+| `stream` | `RecipientTransferred` | `recipient_transferred` | `from` | `to`, `withdrawn`, `available` |
 | `vesting` | `Created` | `created` | `grantor` | `beneficiary`, `token`, `total`, `start`, `cliff`, `duration`, `revocable` |
 | `vesting` | `BeneficiaryTransferred` | `beneficiary_transferred` | `from` | `to` |
 | `vesting` | `Claimed` | `claimed` | `beneficiary` | `amount`, `total_claimed` |
 | `vesting` | `Revoked` | `revoked` | `grantor` | `returned_to_grantor`, `still_claimable`, `revoked_at` |
 | `recurring` | `Authorized` | `authorized` | `payer` | `payee`, `token`, `amount_per_period`, `period_seconds`, `max_periods`, `first_chargeable_at`, `valid_until` |
 | `recurring` | `Charged` | `charged` | `payee` | `payer`, `amount`, `period_index`, `periods_charged`, `next_chargeable_at`, `remaining` |
+| `recurring` | `ChargedUpTo` | `charged_up_to` | `payee` | `payer`, `periods`, `total`, `periods_charged`, `next_chargeable_at`, `remaining` |
 | `recurring` | `Cancelled` | `cancelled` | `cancelled_by` | `periods_charged`, `cancelled_at` |
 | `recurring` | `AmountUpdated` | `amount_updated` | - | `old_amount`, `new_amount`, `effective_from` |
 | `recurring` | `Paused` | `paused` | `payer` | `paused_at` |

@@ -138,6 +138,8 @@ pub enum Error {
     StreamInsufficientAccrued = 43,
     /// `extend` given a `new_stop` that is not after the current stop.
     StreamNotExtendable = 44,
+    /// `top_up` or `top_up_from` given an amount that is not a multiple of the rate.
+    StreamNotMultipleOfRate = 45,
 
     // ----- vesting: 60–79 -----
     /// Reserved for the future id-keyed vesting design.
@@ -235,6 +237,7 @@ impl Error {
             Error::StreamNotCancellable => "StreamNotCancellable",
             Error::StreamInsufficientAccrued => "StreamInsufficientAccrued",
             Error::StreamNotExtendable => "StreamNotExtendable",
+            Error::StreamNotMultipleOfRate => "StreamNotMultipleOfRate",
             Error::VestingNotFound => "VestingNotFound",
             Error::VestingCliffNotReached => "VestingCliffNotReached",
             Error::VestingNotRevocable => "VestingNotRevocable",

@@ -17,7 +17,7 @@ use sororail_common::{storage::INSTANCE_BUMP, testutils::TestEnv, Error};
 
 use crate::{
     contract::{StreamContract, StreamContractClient},
-    events::{Cancelled, Created, Extended, ToppedUp, ToppedUpFrom, Withdrawn},
+    events::{Cancelled, Created, Extended, RecipientTransferred, ToppedUp, ToppedUpFrom, Withdrawn},
     types::Stream,
 };
 
@@ -1136,9 +1136,12 @@ fn top_up_rejects_an_amount_that_is_not_a_whole_number_of_seconds() {
     let f = Fixture::new(true);
     assert_eq!(
         f.client.try_top_up(&(RATE + 1)),
-        Err(Ok(Error::InvalidAmount))
+        Err(Ok(Error::StreamNotMultipleOfRate))
     );
-    assert_eq!(f.client.try_top_up(&1), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(
+        f.client.try_top_up(&1),
+        Err(Ok(Error::StreamNotMultipleOfRate))
+    );
 }
 
 #[test]
@@ -1341,7 +1344,7 @@ fn top_up_from_rejects_an_amount_that_is_not_a_whole_number_of_seconds() {
 
     assert_eq!(
         f.client.try_top_up_from(&funder, &(RATE * 5 + 1)),
-        Err(Ok(Error::InvalidAmount))
+        Err(Ok(Error::StreamNotMultipleOfRate))
     );
     assert_eq!(f.client.get(), before);
     assert_eq!(f.token.balance(&funder), RATE * 500);

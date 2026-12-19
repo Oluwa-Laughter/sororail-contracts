@@ -22,6 +22,21 @@ fn claim_exactly_at_and_one_second_before_cliff() {
     assert_eq!(g.claimable_at(START + CLIFF), Ok(TOTAL / 10));
 }
 
+/// A timestamp before a prior claim reports less vested than was already
+/// taken, so `claimable_at` clamps to zero rather than going negative.
+#[test]
+fn claimable_at_before_a_prior_claim_is_clamped_to_zero() {
+    let env = Env::default();
+    let mut g = bare(&env, CLIFF, DURATION);
+    g.claimed = TOTAL / 2;
+    // Before the cliff nothing is vested, far less than `claimed`.
+    assert_eq!(g.claimable_at(START), Ok(0));
+    // At the cliff only a tenth has vested -- still below `claimed`.
+    assert_eq!(g.claimable_at(START + CLIFF), Ok(0));
+    // The negative arithmetic is `vested - claimed = TOTAL/10 - TOTAL/2`.
+    assert!(g.vested_amount(START + CLIFF).unwrap() < g.claimed);
+}
+
 #[test]
 fn claim_fails_one_second_before_cliff_but_succeeds_at_cliff() {
     let f = Fixture::new(true);

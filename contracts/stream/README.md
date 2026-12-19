@@ -63,7 +63,7 @@ Failures use the shared `Error` enum in
 | `NotInitialized` | any entry point before `create` |
 | `IdenticalParties` | `create` or `preview_create` with `sender == recipient` |
 | `IdenticalParties` | `create` with `token` set to the stream contract's own address |
-| `InvalidAmount` | non-positive rate or withdrawal; `top_up` not a multiple of the rate |
+| `InvalidAmount` | non-positive rate or withdrawal |
 | `IdenticalParties` | `withdraw_to` naming the stream contract itself as `destination` |
 | `InvalidTimeRange` | `create` or `preview_create` with `stop <= start`; `top_up` overflowing `stop` |
 | `Overflow` | funding or accrual exceeding `i128` |
@@ -71,6 +71,7 @@ Failures use the shared `Error` enum in
 | `StreamNotCancellable` | `cancel` on a stream created with `cancellable = false` |
 | `StreamInsufficientAccrued` | `withdraw` or `withdraw_to` for more than has accrued |
 | `StreamNotExtendable` | `extend` with `new_stop` not after the current stop |
+| `StreamNotMultipleOfRate` | `top_up` not a multiple of the rate |
 
 Authorization failures are host errors, not typed variants: the privileged
 entry points call `require_auth` directly on the one party allowed to invoke
