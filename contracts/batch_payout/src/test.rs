@@ -3,7 +3,7 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use soroban_sdk::{
-    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Auths as _, Events as _},
+    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _},
     token::{StellarAssetClient, TokenClient},
     vec, Address, BytesN, Env, Event, IntoVal, Symbol, Vec,
 };
@@ -795,13 +795,38 @@ fn every_batch_entry_point_uses_the_reported_recipient_cap() {
         });
     }
 
-    assert_eq!(f.client.try_execute(&f.funder, &f.token.address, &payments, &false, &None), Err(Ok(Error::BatchTooLarge)));
-    assert_eq!(f.client.try_execute_equal(&f.funder, &f.token.address, &too_many, &1, &false, &None), Err(Ok(Error::BatchTooLarge)));
-    assert_eq!(f.client.try_execute_equal_split(&f.funder, &f.token.address, &too_many, &1, &false, &None), Err(Ok(Error::BatchTooLarge)));
-    assert_eq!(f.client.try_execute_weighted(&f.funder, &f.token.address, &1, &shares, &false, &None), Err(Ok(Error::BatchTooLarge)));
-    assert_eq!(f.client.try_execute_many_tokens(&f.funder, &multi, &false), Err(Ok(Error::BatchTooLarge)));
-    assert_eq!(f.client.try_preview(&payments, &false), Err(Ok(Error::BatchTooLarge)));
-    assert_eq!(f.client.try_preview_equal(&too_many, &1, &false), Err(Ok(Error::BatchTooLarge)));
+    assert_eq!(
+        f.client
+            .try_execute(&f.funder, &f.token.address, &payments, &false, &None),
+        Err(Ok(Error::BatchTooLarge))
+    );
+    assert_eq!(
+        f.client
+            .try_execute_equal(&f.funder, &f.token.address, &too_many, &1, &false, &None),
+        Err(Ok(Error::BatchTooLarge))
+    );
+    assert_eq!(
+        f.client
+            .try_execute_equal_split(&f.funder, &f.token.address, &too_many, &1, &false, &None),
+        Err(Ok(Error::BatchTooLarge))
+    );
+    assert_eq!(
+        f.client
+            .try_execute_weighted(&f.funder, &f.token.address, &1, &shares, &false, &None),
+        Err(Ok(Error::BatchTooLarge))
+    );
+    assert_eq!(
+        f.client.try_execute_many_tokens(&f.funder, &multi, &false),
+        Err(Ok(Error::BatchTooLarge))
+    );
+    assert_eq!(
+        f.client.try_preview(&payments, &false),
+        Err(Ok(Error::BatchTooLarge))
+    );
+    assert_eq!(
+        f.client.try_preview_equal(&too_many, &1, &false),
+        Err(Ok(Error::BatchTooLarge))
+    );
 }
 
 #[test]
@@ -811,11 +836,26 @@ fn every_preview_entry_point_accepts_exactly_max_recipients() {
     let payments = f.payments(MAX_RECIPIENTS, 1);
     let mut shares = Vec::new(&f.env);
     for (index, address) in (0u32..).zip(recipients.iter()) {
-        shares.push_back((address, if index + 1 == MAX_RECIPIENTS { 1_0000 - index } else { 1 }));
+        shares.push_back((
+            address,
+            if index + 1 == MAX_RECIPIENTS {
+                1_0000 - index
+            } else {
+                1
+            },
+        ));
     }
-    assert_eq!(f.client.preview(&payments, &false).unwrap().count, MAX_RECIPIENTS);
-    assert_eq!(f.client.preview_equal(&recipients, &1, &false).unwrap().count, MAX_RECIPIENTS);
-    assert_eq!(f.client.execute_weighted(&f.funder, &f.token.address, &1_0000, &shares, &false, &None).count, MAX_RECIPIENTS);
+    assert_eq!(f.client.preview(&payments, &false).count, MAX_RECIPIENTS);
+    assert_eq!(
+        f.client.preview_equal(&recipients, &1, &false).count,
+        MAX_RECIPIENTS
+    );
+    assert_eq!(
+        f.client
+            .execute_weighted(&f.funder, &f.token.address, &1_0000, &shares, &false, &None)
+            .count,
+        MAX_RECIPIENTS
+    );
 }
 
 #[test]
@@ -826,14 +866,8 @@ fn weighted_validation_checks_share_sum_before_recipient_validation() {
     // but the malformed aggregate must be reported first.
     shares.push_back((f.client.address.clone(), 1u32));
     assert_eq!(
-        f.client.try_execute_weighted(
-            &f.funder,
-            &f.token.address,
-            &100,
-            &shares,
-            &false,
-            &None,
-        ),
+        f.client
+            .try_execute_weighted(&f.funder, &f.token.address, &100, &shares, &false, &None,),
         Err(Ok(Error::InvalidBasisPoints))
     );
 }
@@ -949,7 +983,7 @@ fn measure_execute_cost(n: u32) -> (u64, u64) {
     let mut budget = env.cost_estimate().budget();
     budget.reset_unlimited();
     budget.reset_tracker();
-    let receipt = client.execute(&funder, &token, &recipients, &false);
+    let receipt = client.execute(&funder, &token, &recipients, &false, &None);
     assert_eq!(receipt.count, n);
 
     let budget = env.cost_estimate().budget();
@@ -1112,7 +1146,7 @@ fn execute_equal_records_the_exact_authorised_invocation() {
             AuthorizedInvocation {
                 function: AuthorizedFunction::Contract((
                     f.client.address.clone(),
-                    soroban_sdk::symbol_short!("execute_equal"),
+                    Symbol::new(&f.env, "execute_equal"),
                     (
                         &f.funder,
                         &f.token.address,
@@ -1142,7 +1176,7 @@ fn execute_many_tokens_records_the_exact_authorised_invocation() {
     let te = TestEnv::new();
     let (token_a, funder) = te.make_token(MINT);
     let (token_b, _) = te.make_token(0);
-    te.mint(&token_b, &funder, MINT);
+    te.mint(&token_b.address, &funder, MINT);
     let env = te.env().clone();
     let client = BatchPayoutContractClient::new(&env, &env.register(BatchPayoutContract, ()));
 
@@ -1172,7 +1206,7 @@ fn execute_many_tokens_records_the_exact_authorised_invocation() {
         auth_inv.function,
         AuthorizedFunction::Contract((
             client.address.clone(),
-            soroban_sdk::symbol_short!("execute_many_tokens"),
+            Symbol::new(&env, "execute_many_tokens"),
             (&funder, &payments, &false).into_val(&env),
         ))
     );
@@ -1290,7 +1324,7 @@ fn execute_many_tokens_pays_each_recipient_from_their_own_token() {
     let te = TestEnv::new();
     let (token_a, funder) = te.make_token(MINT);
     let (token_b, _) = te.make_token(0);
-    te.mint(&token_b, &funder, MINT);
+    te.mint(&token_b.address, &funder, MINT);
     let env = te.env().clone();
     let client = BatchPayoutContractClient::new(&env, &env.register(BatchPayoutContract, ()));
     let token_a_client = TokenClient::new(&env, &token_a.address);
@@ -1907,4 +1941,3 @@ fn preview_equal_rejects_exactly_what_execute_equal_split_rejects() {
     }
     assert_eq!(f.token.balance(&f.funder), MINT);
 }
-
