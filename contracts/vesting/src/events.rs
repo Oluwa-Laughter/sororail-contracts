@@ -57,3 +57,16 @@ pub struct BeneficiaryTransferred {
     pub from: Address,
     pub to: Address,
 }
+
+/// Emitted by `contract::increase` when the grantor adds funds to a live
+/// grant. `total` rises by `amount` on the unchanged schedule; already-claimed
+/// amounts are unaffected. Fires at most once per successful top-up.
+#[contractevent(topics = ["vesting", "increased"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Increased {
+    #[topic]
+    pub grantor: Address,
+    pub amount: i128,
+    /// Cumulative total after this call.
+    pub new_total: i128,
+}

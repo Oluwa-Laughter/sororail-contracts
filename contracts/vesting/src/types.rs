@@ -4,10 +4,15 @@ use sororail_common::{math, Error};
 /// Maximum number of corners a schedule may report.
 ///
 /// The fixed start/cliff/end shape yields at most three checkpoints: `start`,
-/// `cliff`, and `end`, with coincident points collapsed. Capping the vector
-/// keeps `schedule` cheap to decode and guarantees the contract's return value
-/// cannot grow with the grant. A future schedule shape that needs more corners
-/// must raise this cap deliberately and add the matching boundary tests.
+/// `cliff`, and `end`, with coincident points collapsed, so no grant created
+/// today can reach the cap from the schedule itself. The constant is kept as a
+/// deliberate capacity guard: capping the vector keeps `schedule` cheap to
+/// decode and guarantees the contract's return value cannot grow with the
+/// grant. A future schedule type that needs more corners (for example a
+/// multi-tranche unlock list) must raise this cap deliberately and add the
+/// matching boundary tests; until then [`Grant::try_push_checkpoint`] rejects
+/// anything past it with [`Error::VestingTooManyCheckpoints`] rather than
+/// silently growing the vector.
 pub const MAX_CHECKPOINTS: u32 = 3;
 
 /// One corner of the vesting schedule: the total vested at a moment.
@@ -174,9 +179,12 @@ impl Grant {
         Ok(points)
     }
 
-    /// How many corners the planned schedule has, before building it.
+    /// How many corners the planned schedule has.
     ///
-    /// `create` uses this to reject an over-long schedule before persisting it.
+    /// Measurement helper for the fixed start/cliff/end shape: 1 to 3, never
+    /// more. `create` does not need to gate on this -- that shape cannot
+    /// exceed [`MAX_CHECKPOINTS`] -- so the value exists for callers and
+    /// tests that want to assert the reported corner count.
     pub(crate) fn checkpoint_count(&self) -> u32 {
         let cliff_at = self.cliff_at();
         let end = self.end_at();
@@ -192,6 +200,10 @@ impl Grant {
     }
 
     /// Appends one corner, enforcing [`MAX_CHECKPOINTS`].
+    ///
+    /// The cap is not reachable from the start/cliff/end shape; this guard
+    /// exists so a future schedule type that pushes more corners fails loudly
+    /// instead of growing the returned vector without bound.
     pub(crate) fn try_push_checkpoint(
         &self,
         points: &mut Vec<Checkpoint>,
@@ -213,11 +225,21 @@ impl Grant {
 
     /// Vested but not yet claimed, as of `at`.
     ///
-    /// Clamped at zero: a timestamp before an earlier claim reports less
-    /// vested than has already been taken, and claimable is never negative.
+    /// Saturates at zero. A past `at` can show `claimed` above what had
+    /// vested then -- claims are taken from the vested amount at claim time,
+    /// so looking further back sees the later claim against the smaller
+    /// earlier figure -- and the honest forecast for that instant is "nothing
+    /// further was claimable", not a negative amount and not `Underflow`.
+    /// Callers forecasting the past should read the zero; `claim` itself is
+    /// unaffected because it evaluates at the current ledger time, where
+    /// `claimed` cannot exceed `vested`.
     pub fn claimable_at(&self, at: u64) -> Result<i128, Error> {
         let vested = self.vested_amount(at)?;
-        Ok(math::max(math::sub(vested, self.claimed)?, 0))
+        if self.claimed >= vested {
+            return Ok(0);
+        }
+        // `claimed < vested` here, so the subtraction cannot underflow.
+        math::sub(vested, self.claimed)
     }
 
     /// What the contract still holds for this grant.

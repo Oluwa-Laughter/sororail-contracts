@@ -235,3 +235,54 @@ fn parties_and_revocation_views_are_read_only() {
     assert_eq!(after, before);
 }
 
+
+// issue #562: claimable_at forecast view
+
+// ------------------------------------------------------- issue #562: claimable_at forecast view
+
+#[test]
+fn claimable_at_matches_claimable_at_the_current_time() {
+    let f = Fixture::new(true);
+    f.at(START + 500);
+    assert_eq!(f.client.claimable_at(&START), 0);
+    assert_eq!(
+        f.client.claimable_at(&(START + 500)),
+        f.client.claimable()
+    );
+}
+
+#[test]
+fn claimable_at_before_the_cliff_is_zero() {
+    let f = Fixture::new(true);
+    assert_eq!(f.client.claimable_at(&(START + CLIFF - 1)), 0);
+}
+
+#[test]
+fn claimable_at_after_the_end_is_total_minus_claimed() {
+    let f = Fixture::new(true);
+    f.at(START + 500);
+    let claimed = f.client.claim();
+    assert_eq!(
+        f.client.claimable_at(&(START + DURATION + 1)),
+        TOTAL - claimed
+    );
+}
+
+/// A past timestamp can sit before the claim that already happened, so
+/// `claimed` exceeds what had vested then. The forecast saturates at zero
+/// instead of returning a negative figure or an error.
+#[test]
+fn claimable_at_saturates_at_zero_when_claimed_exceeds_vested_at_a_past_timestamp() {
+    let f = Fixture::new(true);
+    f.at(START + 500);
+    let claimed = f.client.claim();
+    assert_eq!(claimed, TOTAL / 2);
+
+    // At the cliff only TOTAL/10 had vested -- less than what was later claimed.
+    assert_eq!(f.client.claimable_at(&(START + CLIFF)), 0);
+    assert_eq!(f.client.claimable_at(&(START + CLIFF - 1)), 0);
+    // And the Grant helper agrees, including the plain Ok(0) shape.
+    let g = f.client.get();
+    assert_eq!(g.claimable_at(START + CLIFF), Ok(0));
+    assert!(g.claimable_at(START + CLIFF).expect("saturates") >= 0);
+}

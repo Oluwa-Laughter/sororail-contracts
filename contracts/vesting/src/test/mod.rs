@@ -24,6 +24,7 @@ mod bump;
 mod claim;
 mod conservation;
 mod create;
+mod increase;
 mod property;
 mod revoke;
 mod schedule;

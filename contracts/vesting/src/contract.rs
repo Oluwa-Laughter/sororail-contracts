@@ -3,7 +3,7 @@ use sororail_common::{auth, math, time, Error};
 
 use crate::{
     events, storage,
-    types::{Checkpoint, Grant, MAX_CHECKPOINTS},
+    types::{Checkpoint, Grant},
 };
 
 #[contract]
@@ -82,9 +82,6 @@ impl VestingContract {
             returned: 0,
             revoked_at: None,
         };
-        if grant.checkpoint_count() > MAX_CHECKPOINTS {
-            return Err(Error::VestingTooManyCheckpoints);
-        }
         storage::save(&env, &grant);
 
         token::TokenClient::new(&env, &grant.token).transfer(
@@ -105,6 +102,51 @@ impl VestingContract {
                 revocable,
             },
         );
+        Ok(())
+    }
+
+    /// Adds funds to a live grant, raising `total` on the same schedule.
+    ///
+    /// Only the grantor may do this, and a revoked grant is rejected: after
+    /// revocation the schedule is frozen and the unvested remainder has
+    /// already been returned, so there is no curve left to raise.
+    ///
+    /// `start`, `cliff` and `duration` are untouched. Because every vested
+    /// figure is `total * elapsed / duration` (clamped to the schedule),
+    /// raising `total` scales the whole curve: `vested_amount` at any past or
+    /// present timestamp is recomputed from the new total, so already-vested
+    /// but unclaimed amounts grow in step with the increase. Amounts the
+    /// beneficiary has already claimed are absolute and stay claimed; the
+    /// extra tokens simply become additional claimable balance as the
+    /// (unchanged) schedule continues. Once the schedule has ended the whole
+    /// increase is vested immediately; before the cliff nothing is vested, so
+    /// the raise only takes effect at the cliff.
+    ///
+    /// Conservation holds across the call: the new tokens arrive with the
+    /// raise, so `claimed + returned + remaining == total` still holds with
+    /// the new `total`.
+    pub fn increase(env: Env, amount: i128) -> Result<(), Error> {
+        let mut grant = storage::load(&env)?;
+        if grant.is_revoked() {
+            return Err(Error::VestingRevoked);
+        }
+        math::require_positive(amount)?;
+        grant.grantor.require_auth();
+
+        grant.total = math::add(grant.total, amount)?;
+        storage::save(&env, &grant);
+
+        token::TokenClient::new(&env, &grant.token).transfer(
+            &grant.grantor,
+            env.current_contract_address(),
+            &amount,
+        );
+        events::Increased {
+            grantor: grant.grantor.clone(),
+            amount,
+            new_total: grant.total,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -239,6 +281,17 @@ impl VestingContract {
     pub fn claimable(env: Env) -> Result<i128, Error> {
         let grant = storage::load_view(&env)?;
         grant.claimable_at(env.ledger().timestamp())
+    }
+
+    /// Vested but not yet claimed, as of `at`. Pure view.
+    ///
+    /// For a past `at` where `claimed` already exceeds what had vested then,
+    /// returns `0` rather than a negative figure or an error: a claim is
+    /// taken from the vested amount at claim time, so looking further back
+    /// can see `claimed` above the then-vested figure. See
+    /// [`Grant::claimable_at`](crate::types::Grant::claimable_at).
+    pub fn claimable_at(env: Env, at: u64) -> Result<i128, Error> {
+        storage::load_view(&env)?.claimable_at(at)
     }
 
     /// Total not yet vested as of `at`, whether claimed or not. Pure view.

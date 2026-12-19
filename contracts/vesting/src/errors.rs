@@ -9,7 +9,7 @@
 //! | [`Error::AlreadyInitialized`] | `create` on an initialized instance |
 //! | [`Error::NotInitialized`] | any entry point before `create` |
 //! | [`Error::IdenticalParties`] | `create` with `grantor == beneficiary`; `transfer_beneficiary` to the current beneficiary or the grantor |
-//! | [`Error::InvalidAmount`] | `create` with a non-positive total; `claim_amount` with a non-positive amount |
+//! | [`Error::InvalidAmount`] | `create` with a non-positive total; `claim_amount` or `increase` with a non-positive amount |
 //! | [`Error::InvalidDuration`] | `create` with a zero duration |
 //! | [`Error::Overflow`] | proportional vesting math exceeding `i128` |
 //! | [`Error::InsufficientBalance`] | `claim_amount` above the claimable balance while something is claimable |
@@ -17,9 +17,18 @@
 //! | [`Error::VestingCliffNotReached`] | `claim` before `start + cliff` |
 //! | [`Error::VestingNothingToClaim`] | `claim` with nothing vested-but-unclaimed |
 //! | [`Error::VestingNotRevocable`] | `revoke` on a grant created with `revocable = false` |
-//! | [`Error::VestingRevoked`] | `revoke` on an already-revoked grant; `transfer_beneficiary` on a revoked grant |
+//! | [`Error::VestingRevoked`] | `revoke` on an already-revoked grant; `transfer_beneficiary` or `increase` on a revoked grant |
 //! | [`Error::VestingScheduleOverflow`] | `create` with a `start + duration` past `u64::MAX` |
-//! | [`Error::VestingTooManyCheckpoints`] | a schedule would exceed [`crate::types::MAX_CHECKPOINTS`] |
+//! | [`Error::VestingTooManyCheckpoints`] | a schedule builder push would exceed [`crate::types::MAX_CHECKPOINTS`]; not reachable from the fixed start/cliff/end shape, which never reports more than three corners |
+//!
+//! # Validation order
+//!
+//! Every entry point finishes its state and argument checks before
+//! `require_auth`, matching the other contracts: a rejected call never asks
+//! the caller to sign. `create` in particular validates the whole schedule
+//! (party distinctness, positive total, non-zero duration, cliff before end,
+//! end representable) before the grantor is asked to authorize the funding
+//! transfer.
 //!
 //! # What is absent, and why
 //!
@@ -40,8 +49,9 @@
 //! - `DeadlineNotReached` / `DeadlinePassed` -- the one time gate is the cliff,
 //!   reported as `VestingCliffNotReached`.
 //! - `InvalidBasisPoints` -- no basis-point math.
-//! - `Underflow`, `DivisionByZero` -- vested never exceeds `total` and claimed
-//!   never exceeds vested, and the only divisor is `duration`, which `create`
-//!   requires to be non-zero.
+//! - `Underflow`, `DivisionByZero` -- vested never exceeds `total`, `claimable_at`
+//!   saturates at zero instead of underflowing when `claimed` exceeds the
+//!   vested figure at a past timestamp, and the only divisor is `duration`,
+//!   which `create` requires to be non-zero.
 
 pub use sororail_common::Error;
