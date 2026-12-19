@@ -175,3 +175,43 @@ fn extended_deadline_governs_the_depositor_refund() {
     assert_eq!(f.client.state(), State::Refunded);
     assert_eq!(f.escrow_balance(), 0);
 }
+
+// ------------------------------------------- extend_deadline and dispute grace
+
+/// Mirrors `DISPUTE_GRACE_PERIOD_SECONDS` in `contract.rs` (seven days).
+const GRACE: u64 = 7 * 24 * 60 * 60;
+
+#[test]
+fn extend_deadline_moves_the_dispute_grace_end_with_it() {
+    let f = Fixture::funded(true);
+    let old_grace_end = DEADLINE + GRACE;
+    let new_grace_end = NEW_DEADLINE + GRACE;
+
+    f.client.extend_deadline(&NEW_DEADLINE);
+    f.env.ledger().with_mut(|l| l.timestamp = START_TS + 1_000);
+    f.client.dispute(&f.depositor);
+    assert_eq!(f.client.state(), State::Disputed);
+
+    // At the old grace end the escrow is still locked: the grace moved with the deadline.
+    f.env.ledger().with_mut(|l| l.timestamp = old_grace_end);
+    assert!(!f.client.is_refundable());
+    assert_eq!(
+        f.client.try_refund(&f.depositor),
+        Err(Ok(Error::DeadlineNotReached))
+    );
+    assert_eq!(f.client.state(), State::Disputed);
+
+    // One second before the new grace end: still locked.
+    f.env.ledger().with_mut(|l| l.timestamp = new_grace_end - 1);
+    assert!(!f.client.is_refundable());
+    assert_eq!(
+        f.client.try_refund(&f.depositor),
+        Err(Ok(Error::DeadlineNotReached))
+    );
+
+    // At the new grace end: refund is permissionless and succeeds.
+    f.env.ledger().with_mut(|l| l.timestamp = new_grace_end);
+    assert!(f.client.is_refundable());
+    f.client.refund(&f.depositor);
+    assert_eq!(f.client.state(), State::Refunded);
+}

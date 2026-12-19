@@ -1,5 +1,5 @@
 use soroban_sdk::{contracttype, Address};
-use sororail_common::{math, Error};
+use sororail_common::{math, time, Error};
 
 /// A continuous per-second transfer. One per deployed contract instance.
 ///
@@ -140,7 +140,7 @@ impl Stream {
 
     /// The declared span in seconds.
     pub fn duration(&self) -> u64 {
-        self.stop.saturating_sub(self.start)
+        time::elapsed(self.start, self.stop)
     }
 
     /// Total accrued to the recipient as of `at`, same as `accrued_at`.
@@ -157,7 +157,7 @@ impl Stream {
         } else {
             at
         };
-        self.stop.saturating_sub(effective)
+        time::elapsed(effective, self.stop)
     }
 }
 

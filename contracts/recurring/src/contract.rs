@@ -1,5 +1,5 @@
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Vec};
-use sororail_common::{auth, math, Error};
+use sororail_common::{auth, math, time, Error};
 
 use crate::{events, storage, types::Authorization};
 
@@ -15,13 +15,11 @@ fn charge_one_period(
         .checked_add(1)
         .ok_or(Error::Overflow)?;
     let next_chargeable_at = if reset_schedule_from_now {
-        now.checked_add(authorization.period_seconds)
+        time::end_of(now, authorization.period_seconds)
     } else {
-        authorization
-            .next_chargeable_at
-            .checked_add(authorization.period_seconds)
+        time::end_of(authorization.next_chargeable_at, authorization.period_seconds)
     }
-    .ok_or(Error::InvalidTimeRange)?;
+    .map_err(|_| Error::InvalidTimeRange)?;
     authorization.next_chargeable_at = next_chargeable_at;
     // The period is consumed and persisted here, *before* `transfer_from`
     // moves any funds. This ordering is intentional: Soroban aborts the
@@ -123,11 +121,8 @@ impl RecurringContract {
             return Err(Error::RecurringInsufficientAllowance);
         }
 
-        let first_chargeable_at = env
-            .ledger()
-            .timestamp()
-            .checked_add(period_seconds)
-            .ok_or(Error::InvalidTimeRange)?;
+        let first_chargeable_at = time::end_of(env.ledger().timestamp(), period_seconds)
+            .map_err(|_| Error::InvalidTimeRange)?;
 
         let authorization = Authorization {
             payer: payer.clone(),
@@ -302,11 +297,10 @@ impl RecurringContract {
         let paused_at = authorization.paused_at.ok_or(Error::RecurringNotPaused)?;
 
         let now = env.ledger().timestamp();
-        let paused_seconds = now.saturating_sub(paused_at);
-        authorization.next_chargeable_at = authorization
-            .next_chargeable_at
-            .checked_add(paused_seconds)
-            .ok_or(Error::InvalidTimeRange)?;
+        let paused_seconds = time::elapsed(paused_at, now);
+        authorization.next_chargeable_at =
+            time::end_of(authorization.next_chargeable_at, paused_seconds)
+                .map_err(|_| Error::InvalidTimeRange)?;
         authorization.paused_at = None;
         storage::save(&env, &authorization);
 
