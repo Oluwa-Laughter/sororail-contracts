@@ -12,7 +12,7 @@
 //! | [`Error::Unauthorized`] | `cancel` by someone who is neither party |
 //! | [`Error::InvalidAmount`] | non-positive `amount_per_period`, zero `max_periods` at authorization, or zero `max_periods` passed to `charge_up_to` |
 //! | [`Error::InvalidDuration`] | zero `period_seconds` |
-//! | [`Error::InvalidTimeRange`] | `authorize`, `charge`, or `charge_up_to` scheduling the next charge past `u64::MAX` |
+//! | [`Error::InvalidTimeRange`] | `authorize`, `charge`, or `charge_up_to` scheduling the next charge past `u64::MAX`, or `authorize` with `valid_until` at or before `first_chargeable_at` |
 //! | [`Error::Overflow`] | `periods_charged` exceeding `u32`, or `total_charged` exceeding `i128` |
 //! | [`Error::RecurringCancelled`] | `charge`, `charge_up_to`, `pause`, `resume` or `cancel` after cancellation |
 //! | [`Error::RecurringPeriodNotElapsed`] | `charge` or `charge_up_to` before `next_chargeable_at` |

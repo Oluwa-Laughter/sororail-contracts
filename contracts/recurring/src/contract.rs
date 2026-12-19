@@ -110,6 +110,16 @@ impl RecurringContract {
         if max_periods == Some(0) {
             return Err(Error::InvalidAmount);
         }
+        let first_chargeable_at = env
+            .ledger()
+            .timestamp()
+            .checked_add(period_seconds)
+            .ok_or(Error::InvalidTimeRange)?;
+        if let Some(until) = valid_until {
+            if until <= first_chargeable_at {
+                return Err(Error::InvalidTimeRange);
+            }
+        }
 
         payer.require_auth();
 
@@ -122,12 +132,6 @@ impl RecurringContract {
         if allowance < required_allowance {
             return Err(Error::RecurringInsufficientAllowance);
         }
-
-        let first_chargeable_at = env
-            .ledger()
-            .timestamp()
-            .checked_add(period_seconds)
-            .ok_or(Error::InvalidTimeRange)?;
 
         let authorization = Authorization {
             payer: payer.clone(),

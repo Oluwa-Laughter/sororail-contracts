@@ -153,6 +153,53 @@ fn authorize_rejects_a_zero_cap() {
 }
 
 #[test]
+fn authorize_rejects_valid_until_at_or_before_the_first_chargeable_time() {
+    let te = TestEnv::at(START);
+    let payer = te.make_address();
+    let payee = te.make_address();
+    let token_address = te.register_token();
+    te.mint(&token_address, &payer, MINT);
+    let env = te.env().clone();
+    let client = RecurringContractClient::new(&env, &env.register(RecurringContract, ()));
+    TokenClient::new(&env, &token_address).approve(
+        &payer,
+        &client.address,
+        &MINT,
+        &(env.ledger().sequence() + 100_000),
+    );
+
+    let first_chargeable_at = START + PERIOD;
+    for bad in [0, START, first_chargeable_at - 1, first_chargeable_at] {
+        assert_eq!(
+            client.try_authorize(
+                &payer,
+                &payee,
+                &token_address,
+                &AMOUNT,
+                &PERIOD,
+                &None,
+                &Some(bad)
+            ),
+            Err(Ok(Error::InvalidTimeRange)),
+            "valid_until {bad} was accepted"
+        );
+    }
+
+    assert_eq!(
+        client.try_authorize(
+            &payer,
+            &payee,
+            &token_address,
+            &AMOUNT,
+            &PERIOD,
+            &None,
+            &Some(first_chargeable_at + 1)
+        ),
+        Ok(Ok(()))
+    );
+}
+
+#[test]
 fn authorize_rejects_identical_payer_and_payee() {
     let env = Env::default();
     env.mock_all_auths();
