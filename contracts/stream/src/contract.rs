@@ -63,8 +63,6 @@ impl StreamContract {
             withdrawn: 0,
             refunded: 0,
             cancelled_at: None,
-            rate_per_second_scaled: None,
-            rate_scale: None,
         };
         storage::save(&env, &stream);
 
@@ -236,6 +234,20 @@ impl StreamContract {
         Ok(())
     }
 
+    /// The `stop` that [`StreamContract::top_up`] would set for `amount`,
+    /// without authorization, token movement or state changes. Reuses
+    /// `extend_by_funding` on a copy of the record, so it matches `top_up`:
+    /// rejected after cancellation, and for any `amount` that is not a whole
+    /// number of seconds ([`Error::InvalidAmount`]).
+    pub fn preview_top_up(env: Env, amount: i128) -> Result<u64, Error> {
+        let mut stream = storage::load_view(&env)?;
+        if stream.is_cancelled() {
+            return Err(Error::StreamCancelled);
+        }
+        Self::extend_by_funding(&mut stream, amount)?;
+        Ok(stream.stop)
+    }
+
     /// Extends `stop`, pulling the additional funds the longer span requires.
     pub fn extend(env: Env, new_stop: u64) -> Result<(), Error> {
         let mut stream = storage::load(&env)?;
@@ -294,6 +306,21 @@ impl StreamContract {
     pub fn has_ended(env: Env) -> Result<bool, Error> {
         let stream = storage::load_view(&env)?;
         Ok(stream.has_ended(env.ledger().timestamp()))
+    }
+
+    /// Total accrued to the recipient as of the ledger time, whether withdrawn
+    /// or not. Frozen at cancellation.
+    pub fn streamed_so_far(env: Env) -> Result<i128, Error> {
+        let stream = storage::load_view(&env)?;
+        stream.streamed_so_far(env.ledger().timestamp())
+    }
+
+    /// Seconds remaining until the stream ends, clamped at zero and frozen at
+    /// cancellation. Before `start` this is `stop - at`, so it includes the
+    /// waiting period before accrual begins; see [`Stream::time_remaining`].
+    pub fn time_remaining(env: Env) -> Result<u64, Error> {
+        let stream = storage::load_view(&env)?;
+        Ok(stream.time_remaining(env.ledger().timestamp()))
     }
 
     /// Extends the instance TTL for a long-lived stream without changing it.
@@ -465,4 +492,3 @@ impl StreamContract {
         );
     }
 }
-
