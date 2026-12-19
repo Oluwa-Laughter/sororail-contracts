@@ -1198,6 +1198,42 @@ fn a_paused_authorization_can_still_be_cancelled() {
     assert!(f.client.get().cancelled);
 }
 
+/// Issue #553: the timeline in the README's "Pause, expiry and caps" section.
+/// Pausing shifts `next_chargeable_at` by the paused length but leaves
+/// `valid_until` untouched, so the payee loses the cap slots that the shift
+/// pushes past the expiry.
+#[test]
+fn pause_shifts_the_schedule_but_not_valid_until() {
+    // day 105 out of a 30-day period: room for 3 charges without a pause.
+    let valid_until = START + PERIOD * 3 + PERIOD / 2;
+    let f = Fixture::with_valid_until(Some(3), Some(valid_until));
+
+    // Pause from day 10 to day 70 (60 days paused).
+    f.at(START + PERIOD / 3);
+    f.client.pause();
+    f.at(START + PERIOD / 3 + PERIOD * 2);
+    f.client.resume();
+
+    // Schedule slid a full 60 days; the expiry did not move.
+    assert_eq!(f.client.next_chargeable_at(), START + PERIOD * 3);
+    assert_eq!(f.client.get().valid_until, Some(valid_until));
+
+    // day 90: the only charge that still fits before the expiry.
+    f.at(START + PERIOD * 3);
+    assert_eq!(f.client.charge(), AMOUNT);
+    assert_eq!(f.client.charges_made(), 1);
+    assert_eq!(f.client.charges_remaining(), Some(2));
+
+    // day 120 would be the next slot, but valid_until is day 105.
+    f.at(START + PERIOD * 4);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    assert_eq!(f.token.balance(&f.payee), AMOUNT);
+
+    // The two remaining cap slots are lost, not carried past the expiry.
+    assert_eq!(f.client.charges_made(), 1);
+    assert_eq!(f.client.charges_remaining(), Some(2));
+}
+
 // ---- allowance sanity check on authorize ----
 
 #[test]

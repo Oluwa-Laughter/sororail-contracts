@@ -51,6 +51,44 @@ Full CLI commands are in
 [docs/CONTRACT_INVOKE.md](../../docs/CONTRACT_INVOKE.md), and the token movement
 diagram is in [docs/fund-flows.md](../../docs/fund-flows.md).
 
+## Pause, expiry and caps
+
+The three limits are independent, and the first one to bind wins:
+
+- **Cap** (`max_periods`) counts successful charges. Pausing does not consume
+  a slot; it only delays when the next charge becomes due.
+- **Expiry** (`valid_until`) is a hard wall on the clock: a charge is refused
+  at `valid_until` or later, with `RecurringExhausted`. It is **not** extended
+  by a pause. `resume` shifts `next_chargeable_at` later by the length of the
+  pause, but `valid_until` stays where the payer set it.
+- **Pause** blocks `charge` and `charge_up_to` with `RecurringPaused` until
+  `resume`.
+
+So a pause costs the payee periods whenever `valid_until` is set: the shifted
+schedule can run past the expiry before the cap is reached. Without
+`valid_until`, the same pause only postpones the charges; the full cap remains
+collectable.
+
+Timeline example (`period = 30 days`, `max_periods = 3`,
+`valid_until = day 105`), backed by
+`pause_shifts_the_schedule_but_not_valid_until` in `src/test.rs`:
+
+```text
+without pause
+  day  0  authorize          next_chargeable_at = day 30
+  day 30  charge #1          periods_charged = 1, next = day 60
+  day 60  charge #2          periods_charged = 2, next = day 90
+  day 90  charge #3          periods_charged = 3, cap reached
+  -> payee collects 3 periods
+
+with pause from day 10 to day 70 (60 days paused)
+  day 10  pause
+  day 70  resume             next_chargeable_at = day 30 + 60d = day 90
+  day 90  charge #1          periods_charged = 1, next = day 120
+  day 120 ...                day 120 >= valid_until (day 105) -> RecurringExhausted
+  -> payee collects 1 period; the remaining 2 cap slots are lost to expiry
+```
+
 ## Errors
 
 Failures use the shared `Error` enum in
