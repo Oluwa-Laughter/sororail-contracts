@@ -128,19 +128,11 @@ impl VestingContract {
         Self::claim_internal(&env, Some(amount), None)
     }
 
-        grant.claimed = math::add(grant.claimed, claimable)?;
-        storage::save(&env, &grant);
-
-        Self::pay(&env, &grant, &grant.beneficiary, claimable);
-        sororail_common::events::publish(
-            &env,
-            &events::Claimed {
-                beneficiary: grant.beneficiary.clone(),
-                amount: claimable,
-                total_claimed: grant.claimed,
-            },
-        );
-        Ok(claimable)
+    /// Transfers vested-but-unclaimed tokens to a specified destination.
+    ///
+    /// Authorized by the beneficiary. Returns the amount claimed.
+    pub fn claim_to(env: Env, destination: Address) -> Result<i128, Error> {
+        Self::claim_internal(&env, None, Some(destination))
     }
 
     /// Reclaims the unvested portion for the grantor.
