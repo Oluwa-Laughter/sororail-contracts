@@ -17,15 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `stream::preview_top_up(amount)` returns the `stop` a `top_up` would set,
   reusing `extend_by_funding` on a copy of the record so the exact-multiple
   rule and the result match `top_up` (#572).
-
-### Removed
-
-- `Stream::rate_per_second_scaled` and `Stream::rate_scale`. No entry point ever
-  set them, so the fixed-point accrual branch was unreachable. The rate is the
-  single integer `rate_per_second`; see the decision note in SPEC.md (#569).
-
-### Added
-
 - `escrow::dispute_unlocks_at()` returns the earliest time a `Disputed` escrow can be refunded without the arbiter: the sooner of `deadline + DISPUTE_GRACE_PERIOD_SECONDS` and, when configured, `disputed_at + dispute_timeout`. `None` in any other state (#582).
 
 - `stream::preview_create` quotes the upfront deposit without authorization,
@@ -91,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/stream-cancel.md` with three worked cancel examples. Each example has a test that asserts its numbers (#400).
 - Tests pinning `withdraw` at zero accrual: `None` fails with `InvalidAmount` and an explicit amount with `StreamInsufficientAccrued`, both when `start` equals now and when `start` is in the future (#402).
 - The `stream::Created` payload layout (including `rate_per_second` and `deposited`) is pinned by `tests/tests/event_topics.rs` and documented in `docs/events.md` (#401).
+
+### Removed
+
+- `Stream::rate_per_second_scaled` and `Stream::rate_scale`. No entry point ever
+  set them, so the fixed-point accrual branch was unreachable. The rate is the
+  single integer `rate_per_second`; see the decision note in SPEC.md (#569).
 
 ### Changed
 
