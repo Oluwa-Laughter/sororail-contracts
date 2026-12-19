@@ -277,6 +277,17 @@ impl VestingContract {
         grant.claimable_at(env.ledger().timestamp())
     }
 
+    /// Vested but not yet claimed, as of `at`. Pure view.
+    ///
+    /// For a past `at` where `claimed` already exceeds what had vested then,
+    /// returns `0` rather than a negative figure or an error: a claim is
+    /// taken from the vested amount at claim time, so looking further back
+    /// can see `claimed` above the then-vested figure. See
+    /// [`Grant::claimable_at`](crate::types::Grant::claimable_at).
+    pub fn claimable_at(env: Env, at: u64) -> Result<i128, Error> {
+        storage::load_view(&env)?.claimable_at(at)
+    }
+
     /// Total not yet vested as of `at`, whether claimed or not. Pure view.
     pub fn unvested(env: Env, at: u64) -> Result<i128, Error> {
         storage::load_view(&env)?.unvested(at)

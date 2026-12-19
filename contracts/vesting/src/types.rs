@@ -222,8 +222,22 @@ impl Grant {
     }
 
     /// Vested but not yet claimed, as of `at`.
+    ///
+    /// Saturates at zero. A past `at` can show `claimed` above what had
+    /// vested then -- claims are taken from the vested amount at claim time,
+    /// so looking further back sees the later claim against the smaller
+    /// earlier figure -- and the honest forecast for that instant is "nothing
+    /// further was claimable", not a negative amount and not `Underflow`.
+    /// Callers forecasting the past should read the zero; `claim` itself is
+    /// unaffected because it evaluates at the current ledger time, where
+    /// `claimed` cannot exceed `vested`.
     pub fn claimable_at(&self, at: u64) -> Result<i128, Error> {
-        math::sub(self.vested_amount(at)?, self.claimed)
+        let vested = self.vested_amount(at)?;
+        if self.claimed >= vested {
+            return Ok(0);
+        }
+        // `claimed < vested` here, so the subtraction cannot underflow.
+        math::sub(vested, self.claimed)
     }
 
     /// What the contract still holds for this grant.

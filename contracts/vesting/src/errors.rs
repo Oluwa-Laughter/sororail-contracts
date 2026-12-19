@@ -52,8 +52,9 @@
 //! - `DeadlineNotReached` / `DeadlinePassed` -- the one time gate is the cliff,
 //!   reported as `VestingCliffNotReached`.
 //! - `InvalidBasisPoints` -- no basis-point math.
-//! - `Underflow`, `DivisionByZero` -- vested never exceeds `total` and claimed
-//!   never exceeds vested, and the only divisor is `duration`, which `create`
-//!   requires to be non-zero.
+//! - `Underflow`, `DivisionByZero` -- vested never exceeds `total`, `claimable_at`
+//!   saturates at zero instead of underflowing when `claimed` exceeds the
+//!   vested figure at a past timestamp, and the only divisor is `duration`,
+//!   which `create` requires to be non-zero.
 
 pub use sororail_common::Error;
