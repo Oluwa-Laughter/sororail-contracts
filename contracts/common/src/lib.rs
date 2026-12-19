@@ -1,4 +1,4 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![no_std]
 #![warn(missing_docs)]
 #![doc = r#"
