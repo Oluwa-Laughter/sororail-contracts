@@ -247,7 +247,7 @@ impl VestingContract {
 
     /// Next unlock timestamp after `at`, or `None` if fully vested. Pure view.
     pub fn next_unlock_at(env: Env, at: u64) -> Result<Option<u64>, Error> {
-        Ok(storage::load_view(&env)?.next_unlock_at(at))
+        storage::load_view(&env)?.next_unlock_at(at)
     }
 
     /// The schedule as a list of checkpoints, in ascending time order.
