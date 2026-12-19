@@ -2275,4 +2275,3 @@ fn time_remaining_frozen_at_cancellation() {
     f.at(STOP + 1000);
     assert_eq!(f.client.time_remaining(), remaining_at_cancel);
 }
-}

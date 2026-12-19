@@ -208,5 +208,8 @@ fn preview_top_up_rejects_an_amount_that_is_not_a_whole_number_of_seconds() {
         f.client.try_preview_top_up(&(RATE + 1)),
         Err(Ok(Error::InvalidAmount))
     );
-    assert_eq!(f.client.try_preview_top_up(&1), Err(Ok(Error::InvalidAmount)));
+    assert_eq!(
+        f.client.try_preview_top_up(&1),
+        Err(Ok(Error::InvalidAmount))
+    );
 }
