@@ -58,6 +58,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stream. The funder authorizes the transfer, the funds count toward
   `deposited`, and cancellation still refunds the sender. It emits
   `ToppedUpFrom` (#397).
+- Documented `vesting::percent_vested_bps` semantics in rustdoc and
+  `docs/vesting-safe-range.md`: the denominator is the grant's original
+  `total`, frozen at creation and not adjusted for revocation, so a revoked
+  grant freezes below `10_000`. A test pins the semantics (#558).
+- Pinned the `vesting::Claimed` event payload (`amount` per claim,
+  `total_claimed` cumulative) in `tests/tests/event_topics.rs`, so indexers
+  can reconstruct progress across partial claims and the layout cannot drift
+  silently (#555).
 - `stream::has_ended()` view, true once the ledger time reaches `stop`, with
   boundary tests at `stop - 1`, `stop` and `stop + 1` (#396).
 - Property tests for `Stream::accrued_at`: accrual never decreases over time,
@@ -92,6 +100,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regression tests confirm `vesting::create` and `stream::create` refuse identical parties before any funds move and leave no record behind (#312, #313). The checks themselves predate this change.
 
 - Every contract's `errors.rs` now documents which shared variants it never returns, and why (#67). The `recurring` note wrongly claimed `Unauthorized` never appears and has been corrected. `escrow` now lists `DeadlinePassed`, `Overflow` and `EscrowNotCancellable`, `recurring` lists `InvalidTimeRange` and `Overflow`, and `batch_payout` lists `IdenticalParties`, all of which were raised but undocumented.
+
+### Fixed
+
+- `vesting::next_unlock_at` computes the first timestamp where `vested_amount`
+  increases instead of returning `at + 1`, which for a small total over a long
+  duration landed in a stretch of seconds that all vest the same integer
+  amount, and returns `None` for revoked grants instead of advertising a future
+  unlock. The Rust method now returns `Result<Option<u64>, Error>` to share
+  `vested_amount`'s checked overflow path; the entry point signature is
+  unchanged (#556, #557).
+- Repaired the `vesting` claim path broken by the merge of #509: removed an
+  orphaned tail of the old `claim` body and restored `claim_to` as the
+  `claim_internal` wrapper its tests and rustdoc expect.
 
 ## [0.1.0] - 2026-09-07
 
