@@ -946,6 +946,43 @@ fn expiry_and_cap_exhaustion_report_different_errors() {
     );
 }
 
+/// The order of the shared precondition checks is part of the surface:
+/// a caller always sees the most specific blocker first.
+#[test]
+fn charge_error_precedence_is_unchanged() {
+    // Not-yet-due is only reported when nothing more specific applies.
+    let f = Fixture::new(None);
+    f.at(START + PERIOD - 1);
+    assert_eq!(
+        f.client.try_charge(),
+        Err(Ok(Error::RecurringPeriodNotElapsed))
+    );
+
+    // Paused outranks not-yet-due.
+    f.client.pause();
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringPaused)));
+
+    // Cancelled outranks paused.
+    f.client.cancel(&f.payer);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringCancelled)));
+
+    // Exhausted outranks not-yet-due and expired.
+    let f = Fixture::with_valid_until(Some(2), Some(START + PERIOD * 4));
+    f.at(START + PERIOD);
+    assert_eq!(f.client.charge(), AMOUNT);
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.charge(), AMOUNT);
+    f.at(START + PERIOD * 2 + 1);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    f.at(START + PERIOD * 5);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+
+    // Expired is only reported once nothing above it applies.
+    let f = Fixture::with_valid_until(None, Some(START + PERIOD * 2));
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
+}
+
 #[test]
 fn existing_authorizations_default_to_no_expiry() {
     let f = Fixture::new(None);

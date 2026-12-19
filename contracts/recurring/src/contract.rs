@@ -63,6 +63,29 @@ fn charge_one_period(
     Ok(amount)
 }
 
+/// The precondition checks `charge` and `charge_up_to` share, in the order
+/// callers see them: the most specific blocker is always reported first.
+fn check_chargeable(authorization: &Authorization, now: u64) -> Result<(), Error> {
+    if authorization.cancelled {
+        return Err(Error::RecurringCancelled);
+    }
+    if authorization.is_paused() {
+        return Err(Error::RecurringPaused);
+    }
+    if authorization.is_exhausted() {
+        return Err(Error::RecurringExhausted);
+    }
+    if now < authorization.next_chargeable_at {
+        return Err(Error::RecurringPeriodNotElapsed);
+    }
+    if let Some(until) = authorization.valid_until {
+        if now >= until {
+            return Err(Error::RecurringExpired);
+        }
+    }
+    Ok(())
+}
+
 #[contract]
 pub struct RecurringContract;
 
@@ -178,25 +201,8 @@ impl RecurringContract {
         // Require auth before state checks so unauthenticated callers cannot
         // probe contract state via typed errors (CONTRIBUTING.md convention).
         authorization.payee.require_auth();
-        if authorization.cancelled {
-            return Err(Error::RecurringCancelled);
-        }
-        if authorization.is_paused() {
-            return Err(Error::RecurringPaused);
-        }
-        if authorization.is_exhausted() {
-            return Err(Error::RecurringExhausted);
-        }
-
         let now = env.ledger().timestamp();
-        if now < authorization.next_chargeable_at {
-            return Err(Error::RecurringPeriodNotElapsed);
-        }
-        if let Some(until) = authorization.valid_until {
-            if now >= until {
-                return Err(Error::RecurringExpired);
-            }
-        }
+        check_chargeable(&authorization, now)?;
 
         charge_one_period(&env, &mut authorization, now, true)
     }
@@ -218,25 +224,8 @@ impl RecurringContract {
         if max_periods == 0 {
             return Err(Error::InvalidAmount);
         }
-        if authorization.cancelled {
-            return Err(Error::RecurringCancelled);
-        }
-        if authorization.is_paused() {
-            return Err(Error::RecurringPaused);
-        }
-        if authorization.is_exhausted() {
-            return Err(Error::RecurringExhausted);
-        }
-
         let now = env.ledger().timestamp();
-        if now < authorization.next_chargeable_at {
-            return Err(Error::RecurringPeriodNotElapsed);
-        }
-        if let Some(until) = authorization.valid_until {
-            if now >= until {
-                return Err(Error::RecurringExpired);
-            }
-        }
+        check_chargeable(&authorization, now)?;
 
         let mut total = 0i128;
         let mut charged = 0u32;
