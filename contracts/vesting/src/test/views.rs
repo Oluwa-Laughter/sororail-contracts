@@ -189,6 +189,22 @@ fn next_unlock_at_small_total_returns_the_next_real_step() {
     assert_eq!(g.next_unlock_at(START + 999), Ok(Some(START + 1_000)));
 }
 
+// issue #557: next_unlock_at for revoked grants
+
+// ------------------------------------------------------- issue #557: next_unlock_at for revoked grants
+
+#[test]
+fn next_unlock_at_returns_none_for_revoked_grants() {
+    let f = Fixture::new(true);
+    f.at(START + 300);
+    f.client.revoke();
+    // Vesting froze at revocation, so nothing will ever unlock again -- for
+    // any query time, including before the revocation.
+    assert_eq!(f.client.next_unlock_at(&(START + 300)), None);
+    assert_eq!(f.client.next_unlock_at(&START), None);
+    assert_eq!(f.client.next_unlock_at(&(START + DURATION + 1)), None);
+}
+
 #[test]
 fn parties_and_revocation_views_are_read_only() {
     let f = Fixture::new(true);

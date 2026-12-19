@@ -250,7 +250,8 @@ impl Grant {
         math::mul_div(vested, 10_000, self.total)
     }
 
-    /// Next unlock timestamp after `at`, or `None` if fully vested.
+    /// Next unlock timestamp after `at`, or `None` if nothing more will ever
+    /// unlock.
     ///
     /// The next unlock is the first timestamp strictly after `at` at which
     /// [`Self::vested_amount`] increases. For a small total over a long
@@ -259,7 +260,14 @@ impl Grant {
     ///
     /// Before the cliff the next unlock is the cliff timestamp. At or after
     /// [`Self::end_at`] the grant is fully vested, so there is none.
+    ///
+    /// A revoked grant has no future unlocks: vesting froze at `revoked_at`,
+    /// so this returns `None` for every `at`, including timestamps before the
+    /// revocation. [`Self::vested_amount`] still reports the frozen figure.
     pub fn next_unlock_at(&self, at: u64) -> Result<Option<u64>, Error> {
+        if self.is_revoked() {
+            return Ok(None);
+        }
         let end = self.end_at();
         if at >= end {
             return Ok(None);

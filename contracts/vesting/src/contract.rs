@@ -245,7 +245,8 @@ impl VestingContract {
         storage::load_view(&env)?.percent_vested_bps(at)
     }
 
-    /// Next unlock timestamp after `at`, or `None` if fully vested. Pure view.
+    /// Next unlock timestamp after `at`, or `None` if nothing more will ever
+    /// unlock (fully vested, or the grant is revoked). Pure view.
     pub fn next_unlock_at(env: Env, at: u64) -> Result<Option<u64>, Error> {
         storage::load_view(&env)?.next_unlock_at(at)
     }
