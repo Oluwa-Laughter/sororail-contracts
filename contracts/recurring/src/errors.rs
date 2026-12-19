@@ -17,6 +17,7 @@
 //! | [`Error::RecurringCancelled`] | `charge`, `charge_up_to`, `pause`, `resume` or `cancel` after cancellation |
 //! | [`Error::RecurringPeriodNotElapsed`] | `charge` or `charge_up_to` before `next_chargeable_at` |
 //! | [`Error::RecurringExhausted`] | `charge` or `charge_up_to` once `max_periods` is reached |
+//! | [`Error::RecurringExpired`] | `charge` or `charge_up_to` once `valid_until` has passed |
 //! | [`Error::RecurringPaused`] | `charge` or `charge_up_to` while paused, or `pause` when already paused |
 //! | [`Error::RecurringNotPaused`] | `resume` when the authorization is not paused |
 //! | [`Error::RecurringInsufficientAllowance`] | `authorize` when the payer's allowance to this contract is below the cap or one period amount |

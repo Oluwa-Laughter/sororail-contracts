@@ -914,7 +914,7 @@ fn charge_at_valid_until_fails() {
     let valid_until = START + PERIOD * 3;
     let f = Fixture::with_valid_until(None, Some(valid_until));
     f.at(valid_until);
-    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
 }
 
 #[test]
@@ -922,7 +922,28 @@ fn charge_after_valid_until_fails() {
     let valid_until = START + PERIOD * 3;
     let f = Fixture::with_valid_until(None, Some(valid_until));
     f.at(valid_until + 1);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
+}
+
+#[test]
+fn expiry_and_cap_exhaustion_report_different_errors() {
+    let f = Fixture::new(Some(1));
+    f.at(START + PERIOD);
+    assert_eq!(f.client.charge(), AMOUNT);
+    f.at(START + PERIOD * 2);
     assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExhausted)));
+    assert_eq!(
+        f.client.try_charge_up_to(&1),
+        Err(Ok(Error::RecurringExhausted))
+    );
+
+    let f = Fixture::with_valid_until(None, Some(START + PERIOD * 2));
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.try_charge(), Err(Ok(Error::RecurringExpired)));
+    assert_eq!(
+        f.client.try_charge_up_to(&1),
+        Err(Ok(Error::RecurringExpired))
+    );
 }
 
 #[test]

@@ -268,6 +268,7 @@ fn error_discriminants_match_the_published_abi_table() {
         (Error::RecurringCancelled, 81),
         (Error::RecurringPeriodNotElapsed, 82),
         (Error::RecurringExhausted, 83),
+        (Error::RecurringExpired, 87),
         (Error::BatchEmpty, 100),
         (Error::BatchTooLarge, 101),
     ];
@@ -325,6 +326,7 @@ fn error_discriminants_are_unique() {
         Error::RecurringCancelled as u32,
         Error::RecurringPeriodNotElapsed as u32,
         Error::RecurringExhausted as u32,
+        Error::RecurringExpired as u32,
         Error::BatchEmpty as u32,
         Error::BatchTooLarge as u32,
     ];

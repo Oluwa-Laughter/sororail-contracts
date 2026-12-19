@@ -194,7 +194,7 @@ impl RecurringContract {
         }
         if let Some(until) = authorization.valid_until {
             if now >= until {
-                return Err(Error::RecurringExhausted);
+                return Err(Error::RecurringExpired);
             }
         }
 
@@ -234,7 +234,7 @@ impl RecurringContract {
         }
         if let Some(until) = authorization.valid_until {
             if now >= until {
-                return Err(Error::RecurringExhausted);
+                return Err(Error::RecurringExpired);
             }
         }
 

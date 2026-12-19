@@ -174,6 +174,8 @@ pub enum Error {
     /// `authorize` called when the payer's token allowance to this contract is
     /// below the cap or one period amount.
     RecurringInsufficientAllowance = 86,
+    /// `charge` or `charge_up_to` called once `valid_until` has passed.
+    RecurringExpired = 87,
 
     // ----- batch_payout: 100–119 -----
     /// The recipient list was empty.
@@ -250,6 +252,7 @@ impl Error {
             Error::RecurringPaused => "RecurringPaused",
             Error::RecurringNotPaused => "RecurringNotPaused",
             Error::RecurringInsufficientAllowance => "RecurringInsufficientAllowance",
+            Error::RecurringExpired => "RecurringExpired",
             Error::BatchEmpty => "BatchEmpty",
             Error::BatchTooLarge => "BatchTooLarge",
             Error::BatchRecipientIsContract => "BatchRecipientIsContract",
