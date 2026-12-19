@@ -324,9 +324,9 @@ fn init_emits_created_event_with_correct_topics_and_data() {
         &token_address,
         &AMOUNT,
         &DEADLINE,
+        &Some(3_600),
         &None,
-        &None,
-        &0,
+        &250,
     );
 
     let all = env.events().all();
@@ -340,6 +340,8 @@ fn init_emits_created_event_with_correct_topics_and_data() {
         token: token_address.clone(),
         amount: AMOUNT,
         deadline: DEADLINE,
+        arbiter_fee_bps: 250,
+        dispute_timeout: Some(3_600),
         reference: None,
     };
     assert_eq!(created_event, &expected.to_xdr(&env, &client.address));

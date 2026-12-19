@@ -35,12 +35,12 @@ Every event emits topics in this order:
 |---|---|---|---|---|
 | `batch_payout` | `Executed` | `executed` | `funder` | `token`, `count`, `total`, `memo` |
 | `batch_payout` | `ExecutedMany` | `executed_many` | `funder` | `count` |
-| `escrow` | `Created` | `created` | `depositor` | `beneficiary`, `token`, `amount`, `deadline` |
+| `escrow` | `Created` | `created` | `depositor` | `beneficiary`, `token`, `amount`, `deadline`, `arbiter_fee_bps`, `dispute_timeout` |
 | `escrow` | `Funded` | `funded` | `depositor` | `amount` |
 | `escrow` | `Released` | `released` | `beneficiary` | `amount`, `released_by` |
 | `escrow` | `Refunded` | `refunded` | `depositor` | `amount`, `refunded_by` |
 | `escrow` | `DeadlineExtended` | `deadline_extended` | `depositor` | `beneficiary`, `old_deadline`, `new_deadline` |
-| `escrow` | `Disputed` | `disputed` | `raised_by` | - |
+| `escrow` | `Disputed` | `disputed` | `raised_by` | `disputed_at` |
 | `escrow` | `Resolved` | `resolved` | `arbiter` | `split_bps`, `to_beneficiary`, `to_depositor` |
 | `escrow` | `Cancelled` | `cancelled` | `depositor` | - |
 | `stream` | `Created` | `created` | `sender` | `recipient`, `token`, `rate_per_second`, `start`, `stop`, `cancellable`, `deposited` |

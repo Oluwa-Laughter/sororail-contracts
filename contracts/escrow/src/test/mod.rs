@@ -26,6 +26,7 @@ mod extend_deadline;
 mod fee_on_transfer;
 mod fund;
 mod init;
+mod properties;
 mod refund;
 mod release;
 mod resolve;

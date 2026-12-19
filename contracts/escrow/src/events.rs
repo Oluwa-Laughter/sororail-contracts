@@ -16,6 +16,11 @@ pub struct Created {
     pub token: Address,
     pub amount: i128,
     pub deadline: u64,
+    /// Arbiter fee in basis points, applied when a dispute is resolved.
+    pub arbiter_fee_bps: u32,
+    /// Seconds after `disputed_at` before `resolve_timeout` may refund the
+    /// depositor, or `None` when no timeout was configured.
+    pub dispute_timeout: Option<u64>,
     pub reference: Option<BytesN<32>>,
 }
 
@@ -52,11 +57,15 @@ pub struct Refunded {
 }
 
 /// A party froze the escrow pending an arbiter decision.
+///
+/// `disputed_at` is the ledger timestamp of this dispute. When a timeout is
+/// configured, `resolve_timeout` opens at `disputed_at + dispute_timeout`.
 #[contractevent(topics = ["escrow", "disputed"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Disputed {
     #[topic]
     pub raised_by: Address,
+    pub disputed_at: u64,
 }
 
 /// The arbiter split the funds between the parties.

@@ -344,6 +344,65 @@ fn arbiter_fee_split_conserves_every_supported_fee() {
     }
 }
 
+#[test]
+fn arbiter_fee_that_rounds_to_zero_is_never_transferred() {
+    // At 1_000 bps the fee is floor(amount / 10): 1 and 9 round to 0, while 10
+    // and 11 round to 1. The strict token rejects zero-value transfers, so a
+    // zero fee paid by `resolve` would abort. Each row is
+    // (amount, fee, transfers), where transfers counts `fund` plus every
+    // non-zero payout.
+    for (amount, fee, transfers) in [(1i128, 0i128, 2u32), (9, 0, 3), (10, 1, 4), (11, 1, 4)] {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.ledger().with_mut(|l| l.timestamp = START_TS);
+        let token = StrictTokenClient::new(&env, &env.register(StrictToken, ()));
+        let depositor = Address::generate(&env);
+        let beneficiary = Address::generate(&env);
+        let arbiter = Address::generate(&env);
+        token.mint(&depositor, &amount);
+        let client = EscrowContractClient::new(&env, &env.register(EscrowContract, ()));
+        client.init(
+            &depositor,
+            &beneficiary,
+            &Some(arbiter.clone()),
+            &token.address,
+            &amount,
+            &DEADLINE,
+            &None,
+            &None,
+            &1_000,
+        );
+        client.fund();
+        client.dispute(&depositor);
+
+        client.resolve(&5_000);
+
+        let to_beneficiary = (amount - fee) * 5_000 / 10_000;
+        let to_depositor = amount - fee - to_beneficiary;
+        assert_eq!(token.balance(&arbiter), fee, "amount {amount}: fee");
+        assert_eq!(token.balance(&beneficiary), to_beneficiary, "amount {amount}");
+        assert_eq!(token.balance(&depositor), to_depositor, "amount {amount}");
+        assert_eq!(token.balance(&client.address), 0, "amount {amount}: dust");
+        assert_eq!(token.transfers(), transfers, "amount {amount}: transfer count");
+
+        let expected = Resolved {
+            arbiter: arbiter.clone(),
+            fee,
+            split_bps: 5_000,
+            to_beneficiary,
+            to_depositor,
+        };
+        let all = env.events().all();
+        let events = all.events();
+        assert!(
+            events
+                .iter()
+                .any(|e| e == &expected.to_xdr(&env, &client.address)),
+            "amount {amount}: Resolved event values"
+        );
+    }
+}
+
 mod resolve_properties {
     use proptest::prelude::*;
 

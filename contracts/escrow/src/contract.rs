@@ -115,6 +115,8 @@ impl EscrowContract {
             token,
             amount,
             deadline,
+            arbiter_fee_bps,
+            dispute_timeout,
             reference,
         }
         .publish(&env);
@@ -269,10 +271,15 @@ impl EscrowContract {
         Self::require_funded(&escrow)?;
         auth::require_auth_either(&caller, &escrow.depositor, &escrow.beneficiary)?;
 
+        let disputed_at = env.ledger().timestamp();
         escrow.state = State::Disputed;
-        escrow.disputed_at = Some(env.ledger().timestamp());
+        escrow.disputed_at = Some(disputed_at);
         storage::save(&env, &escrow);
-        events::Disputed { raised_by: caller }.publish(&env);
+        events::Disputed {
+            raised_by: caller,
+            disputed_at,
+        }
+        .publish(&env);
         Ok(())
     }
 

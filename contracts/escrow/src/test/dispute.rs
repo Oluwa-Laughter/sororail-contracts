@@ -83,8 +83,11 @@ fn dispute_emits_disputed_event_with_correct_topics_and_data() {
     assert_eq!(events.len(), 1);
 
     let disputed_event = &events[0];
+    let disputed_at = f.client.get().disputed_at.expect("dispute records disputed_at");
+    assert_eq!(disputed_at, START_TS);
     let expected = Disputed {
         raised_by: f.depositor.clone(),
+        disputed_at,
     };
     assert_eq!(disputed_event, &expected.to_xdr(&f.env, &f.client.address));
 }
