@@ -20,6 +20,41 @@ permissions:
   contents: read
 
 jobs:
+  # #603 – fast compile gate: one cheap job that catches syntax/type errors
+  # before the expensive matrix jobs start. A broken workspace now produces
+  # one failing job in ~30 s instead of a dozen failing jobs minutes later.
+  cargo-check:
+    name: cargo check (all targets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: "1.97.1"
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+      - run: cargo check --workspace --all-targets
+
+  # #605 – compile fuzz targets on every PR so a broken fuzz target is caught
+  # immediately rather than waiting for the weekly scheduled run.
+  fuzz-check:
+    name: fuzz targets (compile only)
+    runs-on: ubuntu-latest
+    needs: cargo-check
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: "1.97.1"
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
+      - run: cargo install cargo-fuzz --locked
+      - name: build fuzz targets (no run)
+        run: |
+          for fuzz_dir in contracts/*/fuzz; do
+            [ -d "$fuzz_dir" ] || continue
+            pkg_dir="$(dirname "$fuzz_dir")"
+            (cd "$pkg_dir" && cargo fuzz build)
+          done
+
   conventional-commits:
     name: conventional commits
     runs-on: ubuntu-latest
@@ -46,6 +81,7 @@ jobs:
   check:
     name: fmt / clippy / test
     runs-on: ubuntu-latest
+    needs: cargo-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # Install the channel from rust-toolchain.toml (1.97.1), not floating
@@ -84,6 +120,7 @@ jobs:
   test-contracts:
     name: test (${{ matrix.package }})
     runs-on: ubuntu-latest
+    needs: cargo-check
     # Runs each contract's test suite in its own job instead of one combined
     # `cargo nextest run --workspace` (issue #287), so the suites execute
     # concurrently and a failure in one contract doesn't hide the others'
@@ -142,6 +179,7 @@ jobs:
   build:
     name: wasm build
     runs-on: ubuntu-latest
+    needs: cargo-check
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
