@@ -66,6 +66,7 @@ table is [docs/ERRORS.md](../../docs/ERRORS.md).
 | `IdenticalParties` | a recipient that is this contract's own address |
 | `BatchRecipientIsContract` | a contract-address recipient when `only_eoa` is `true` |
 | `Overflow` | the batch total exceeding `i128` |
+| `InvalidBasisPoints` | `execute_weighted` shares containing a `0` or not summing to exactly `10_000` |
 
 Token-level failures (for example, insufficient balance) are host errors from
 the token contract and revert the entire batch; they are not converted into a

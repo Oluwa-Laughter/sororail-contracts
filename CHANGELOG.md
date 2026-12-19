@@ -99,6 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Behavior:** `batch_payout::execute_weighted` rejects a `0` share with `InvalidBasisPoints`, in any position, before anything moves. A zero-share line was previously counted in the receipt without being paid, and as the last line it still received the rounding dust. Callers that passed zero shares must drop those recipients from `shares` (#536).
 - **Breaking (ABI):** `escrow::State` gains a terminal `Cancelled = 6` variant, and `cancel` now ends in `Cancelled` instead of `Refunded`, so indexers can tell a never-funded escrow from a refunded one. Existing discriminants are unchanged. SDK note: clients decoding `State` must handle the new variant, and code that treated `Refunded` after `cancel` as the signal for a cancelled escrow must check `Cancelled` instead (#580).
 - `escrow::init` rejects its own contract address as `token` with `IdenticalParties`, matching `stream::create`, instead of failing later at `fund` (#579).
 - `escrow::DISPUTE_GRACE_PERIOD_SECONDS` is now a documented module-level constant, referenced from SECURITY.md (#581).

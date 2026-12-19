@@ -1648,16 +1648,67 @@ fn execute_weighted_rejects_invalid_batches_before_moving_anything() {
     assert_eq!(f.token.balance(&f.funder), MINT);
 }
 
+/// #536: a zero share is rejected wherever it sits, including the last
+/// position, which would otherwise absorb the dust while being owed nothing.
 #[test]
-fn execute_weighted_zero_share_pays_nothing_but_counts() {
+fn execute_weighted_rejects_a_zero_share_first_middle_or_last() {
     let f = Fixture::new();
-    let shares = shares_of(&f.env, &[0, 10_000]);
+    for (position, bps) in [
+        ("first", [0u32, 5_000, 5_000]),
+        ("middle", [5_000, 0, 5_000]),
+        ("last", [5_000, 5_000, 0]),
+    ] {
+        let shares = shares_of(&f.env, &bps);
+        assert_eq!(
+            f.client.try_execute_weighted(
+                &f.funder,
+                &f.token.address,
+                &1_001,
+                &shares,
+                &false,
+                &None,
+            ),
+            Err(Ok(Error::InvalidBasisPoints)),
+            "zero share {position}: {bps:?}"
+        );
+        for (to, _) in shares.iter() {
+            assert_eq!(f.token.balance(&to), 0, "zero share {position}");
+        }
+    }
+    assert_eq!(f.token.balance(&f.funder), MINT);
+    assert_eq!(f.token.balance(&f.client.address), 0);
+}
+
+/// #536: the zero-share check is part of the share validation, so it is
+/// reported before recipient validation, like a bad sum.
+#[test]
+fn execute_weighted_reports_a_zero_share_before_recipient_validation() {
+    let f = Fixture::new();
+    let shares = vec![
+        &f.env,
+        (f.client.address.clone(), 10_000u32),
+        (Address::generate(&f.env), 0u32),
+    ];
+    assert_eq!(
+        f.client
+            .try_execute_weighted(&f.funder, &f.token.address, &100, &shares, &false, &None),
+        Err(Ok(Error::InvalidBasisPoints))
+    );
+}
+
+/// A positive share can still truncate to a zero payout when `total` is
+/// small. That line moves nothing, is counted, and the last recipient takes
+/// its amount.
+#[test]
+fn execute_weighted_small_total_truncates_a_positive_share_to_zero() {
+    let f = Fixture::new();
+    let shares = shares_of(&f.env, &[1, 9_999]);
     let receipt =
         f.client
-            .execute_weighted(&f.funder, &f.token.address, &500, &shares, &false, &None);
+            .execute_weighted(&f.funder, &f.token.address, &5, &shares, &false, &None);
     assert_eq!(receipt.count, 2);
     assert_eq!(f.token.balance(&shares.get(0).unwrap().0), 0);
-    assert_eq!(f.token.balance(&shares.get(1).unwrap().0), 500);
+    assert_eq!(f.token.balance(&shares.get(1).unwrap().0), 5);
 }
 
 // ------------------------------- #537: execute_weighted conservation property
