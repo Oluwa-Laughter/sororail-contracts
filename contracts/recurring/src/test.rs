@@ -931,6 +931,30 @@ fn in_flight_period_uses_old_amount_after_update() {
     assert_eq!(f.token.balance(&f.payee), AMOUNT + new_amount);
 }
 
+/// Issue #551: several `update_amount` calls before the next charge leave
+/// only the latest value pending. The in-flight period still charges the
+/// original amount; the charge after that uses the latest update, never an
+/// intermediate one.
+#[test]
+fn several_update_amount_calls_before_a_charge_leave_only_the_latest_pending() {
+    let f = Fixture::new(None);
+    f.client.update_amount(&(AMOUNT * 2));
+    f.client.update_amount(&(AMOUNT * 5));
+    assert_eq!(f.client.get().pending_amount_per_period, Some(AMOUNT * 5));
+
+    // First charge: the in-flight period, at the original amount.
+    f.at(START + PERIOD);
+    assert_eq!(f.client.charge(), AMOUNT);
+    assert_eq!(f.token.balance(&f.payee), AMOUNT);
+
+    // Second charge: the latest update (5x), not the intermediate one (2x).
+    f.at(START + PERIOD * 2);
+    assert_eq!(f.client.charge(), AMOUNT * 5);
+    assert_eq!(f.token.balance(&f.payee), AMOUNT + AMOUNT * 5);
+    assert_eq!(f.client.get().pending_amount_per_period, None);
+    assert_eq!(f.client.get().amount_per_period, AMOUNT * 5);
+}
+
 #[test]
 fn update_amount_emits_event_with_old_and_new_values() {
     let f = Fixture::new(None);
