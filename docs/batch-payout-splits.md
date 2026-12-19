@@ -56,4 +56,7 @@ balances. The tests are:
   `equal_split_total_smaller_than_recipient_count_*`
 - `preview_equal_agrees_with_execute_equal_split`, which runs a table of
   totals against a table of recipient counts
-- `execute_weighted_payouts_always_sum_to_total`, a seeded property test
+- `execute_weighted_payouts_always_sum_to_total`, a proptest over random
+  positive share sets summing to `10_000` (1 to `MAX_RECIPIENTS` lines) and
+  random totals, asserting the balances sum to `total` and no payout is
+  negative

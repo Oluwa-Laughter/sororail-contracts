@@ -1533,26 +1533,6 @@ fn memo(env: &Env, byte: u8) -> Option<BytesN<32>> {
     Some(BytesN::from_array(env, &[byte; 32]))
 }
 
-/// Seeded xorshift, as in `sororail_common::math`'s property tests: no new
-/// dependency, fully deterministic.
-struct Xorshift(u64);
-
-impl Xorshift {
-    fn next_u64(&mut self) -> u64 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.0 = x;
-        x
-    }
-
-    /// Uniform in `[lo, hi]`.
-    fn next_in(&mut self, lo: u64, hi: u64) -> u64 {
-        lo + self.next_u64() % (hi - lo + 1)
-    }
-}
-
 // ------------------------------------------------- #424: execute_weighted
 
 fn shares_of(env: &Env, bps: &[u32]) -> Vec<(Address, u32)> {
@@ -1680,46 +1660,83 @@ fn execute_weighted_zero_share_pays_nothing_but_counts() {
     assert_eq!(f.token.balance(&shares.get(1).unwrap().0), 500);
 }
 
-/// Property: for any total and any basis-point partition summing to 10_000,
-/// the payouts sum to exactly `total` (checked by balances), and the receipt
-/// reports `total`.
-#[test]
-fn execute_weighted_payouts_always_sum_to_total() {
-    let mut rng = Xorshift(0x424_u64.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-    for _ in 0..64 {
-        let f = Fixture::new();
-        let n = rng.next_in(1, 12) as usize;
-        let total = rng.next_in(1, MINT as u64) as i128;
+// ------------------------------- #537: execute_weighted conservation property
 
-        // n - 1 random cut points in [0, 10_000] give n shares summing to 10_000.
-        let mut cuts: std::vec::Vec<u32> =
-            (0..n - 1).map(|_| rng.next_in(0, 10_000) as u32).collect();
-        cuts.sort_unstable();
-        let mut bps = std::vec::Vec::with_capacity(n);
-        let mut prev = 0u32;
-        for c in cuts {
-            bps.push(c - prev);
-            prev = c;
-        }
-        bps.push(10_000 - prev);
+mod weighted_conservation {
+    use proptest::prelude::*;
 
-        let shares = shares_of(&f.env, &bps);
-        let receipt =
-            f.client
-                .execute_weighted(&f.funder, &f.token.address, &total, &shares, &false, &None);
-        assert_eq!(receipt.total, total);
-        assert_eq!(receipt.count, n as u32);
+    use super::*;
 
-        let mut paid: i128 = 0;
-        for (i, (to, b)) in shares.iter().enumerate() {
-            let got = f.token.balance(&to);
-            if i + 1 < n {
-                assert_eq!(got, total * i128::from(b) / 10_000, "line {i}");
+    /// Positive basis-point shares summing to exactly `10_000`, between one
+    /// and `MAX_RECIPIENTS` of them: `n - 1` distinct cut points in
+    /// `1..10_000` split the range into `n` non-empty pieces.
+    fn arb_shares() -> impl Strategy<Value = std::vec::Vec<u32>> {
+        (1..=MAX_RECIPIENTS as usize).prop_flat_map(|n| {
+            prop::sample::subsequence((1..10_000u32).collect::<std::vec::Vec<_>>(), n - 1).prop_map(
+                |cuts| {
+                    let mut bps = std::vec::Vec::with_capacity(cuts.len() + 1);
+                    let mut prev = 0u32;
+                    for c in cuts {
+                        bps.push(c - prev);
+                        prev = c;
+                    }
+                    bps.push(10_000 - prev);
+                    bps
+                },
+            )
+        })
+    }
+
+    /// Small totals hit the truncate-to-zero case; large ones exercise
+    /// `mul_bps` on big values. Both stay within the funder's balance.
+    fn arb_total() -> impl Strategy<Value = i128> {
+        prop_oneof![1i128..=100, 1i128..=MINT]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        /// For any positive shares summing to `10_000` and any positive
+        /// `total`: the recipients' balances sum to exactly `total`, no
+        /// payout is negative, every line but the last gets
+        /// `total * bps / 10_000` (truncated), the funder loses exactly
+        /// `total`, the contract keeps nothing, and the receipt reports
+        /// `total` and the line count.
+        #[test]
+        fn execute_weighted_payouts_always_sum_to_total(
+            bps in arb_shares(),
+            total in arb_total(),
+        ) {
+            prop_assert_eq!(bps.iter().sum::<u32>(), 10_000);
+            prop_assert!(bps.iter().all(|&b| b > 0));
+
+            let f = Fixture::new();
+            let shares = shares_of(&f.env, &bps);
+            let receipt = f.client.execute_weighted(
+                &f.funder,
+                &f.token.address,
+                &total,
+                &shares,
+                &false,
+                &None,
+            );
+            prop_assert_eq!(receipt.total, total);
+            prop_assert_eq!(receipt.count, u32::try_from(bps.len()).unwrap());
+
+            let last = bps.len() - 1;
+            let mut paid: i128 = 0;
+            for (i, (to, b)) in shares.iter().enumerate() {
+                let got = f.token.balance(&to);
+                prop_assert!(got >= 0, "line {} paid {}", i, got);
+                if i < last {
+                    prop_assert_eq!(got, total * i128::from(b) / 10_000, "line {}", i);
+                }
+                paid += got;
             }
-            paid += got;
+            prop_assert_eq!(paid, total);
+            prop_assert_eq!(f.token.balance(&f.funder), MINT - total);
+            prop_assert_eq!(f.token.balance(&f.client.address), 0);
         }
-        assert_eq!(paid, total, "total {total}, shares {bps:?}");
-        assert_eq!(f.token.balance(&f.funder), MINT - total);
     }
 }
 
