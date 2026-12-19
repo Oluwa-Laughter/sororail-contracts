@@ -2248,6 +2248,15 @@ fn time_remaining_decreases_over_time() {
 }
 
 #[test]
+fn time_remaining_before_start_includes_the_waiting_period() {
+    // `stop - at` before `start` counts the wait as well as the stream, which
+    // is the pinned semantics of `time_remaining` (see its rustdoc).
+    let f = Fixture::new(true);
+    f.at(START - 100);
+    assert_eq!(f.client.time_remaining(), DURATION + 100);
+}
+
+#[test]
 fn time_remaining_clamps_at_zero() {
     let f = Fixture::new(true);
     f.at(STOP + 1000);

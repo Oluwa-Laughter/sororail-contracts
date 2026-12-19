@@ -136,6 +136,11 @@ impl Stream {
 
     /// Seconds remaining until the stream ends, clamped at zero.
     /// Frozen at cancellation.
+    ///
+    /// Before `start` this is `stop - at`, so it includes the waiting period
+    /// before accrual begins as well as the streaming span itself. Pinned
+    /// deliberately: the value answers "how long until the stream ends", not
+    /// "how much is left to accrue".
     pub fn time_remaining(&self, at: u64) -> u64 {
         let effective = if let Some(cancelled) = self.cancelled_at {
             cancelled

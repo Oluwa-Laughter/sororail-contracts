@@ -10,7 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `stream::streamed_so_far()` and `stream::time_remaining()` expose the existing
-  pure helpers as contract views backed by `load_view` (#570).
+  pure helpers as contract views backed by `load_view` (#570). `time_remaining`
+  before `start` is `stop - at`, so it includes the waiting period before
+  accrual begins; that semantics is pinned in rustdoc and covered by a dedicated
+  test (#571).
 
 ### Removed
 
