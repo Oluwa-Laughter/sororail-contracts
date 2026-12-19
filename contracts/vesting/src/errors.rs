@@ -18,7 +18,16 @@
 //! | [`Error::VestingNotRevocable`] | `revoke` on a grant created with `revocable = false` |
 //! | [`Error::VestingRevoked`] | `revoke` on an already-revoked grant; `transfer_beneficiary` on a revoked grant |
 //! | [`Error::VestingScheduleOverflow`] | `create` with a `start + duration` past `u64::MAX` |
-//! | [`Error::VestingTooManyCheckpoints`] | a schedule would exceed [`crate::types::MAX_CHECKPOINTS`] |
+//! | [`Error::VestingTooManyCheckpoints`] | a schedule builder push would exceed [`crate::types::MAX_CHECKPOINTS`]; not reachable from the fixed start/cliff/end shape, which never reports more than three corners |
+//!
+//! # Validation order
+//!
+//! Every entry point finishes its state and argument checks before
+//! `require_auth`, matching the other contracts: a rejected call never asks
+//! the caller to sign. `create` in particular validates the whole schedule
+//! (party distinctness, positive total, non-zero duration, cliff before end,
+//! end representable) before the grantor is asked to authorize the funding
+//! transfer.
 //!
 //! # What is absent, and why
 //!

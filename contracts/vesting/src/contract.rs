@@ -3,7 +3,7 @@ use sororail_common::{auth, math, Error};
 
 use crate::{
     events, storage,
-    types::{Checkpoint, Grant, MAX_CHECKPOINTS},
+    types::{Checkpoint, Grant},
 };
 
 #[contract]
@@ -82,9 +82,6 @@ impl VestingContract {
             returned: 0,
             revoked_at: None,
         };
-        if grant.checkpoint_count() > MAX_CHECKPOINTS {
-            return Err(Error::VestingTooManyCheckpoints);
-        }
         storage::save(&env, &grant);
 
         token::TokenClient::new(&env, &grant.token).transfer(
